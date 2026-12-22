@@ -171,4 +171,18 @@ public partial class EmailDetailsView : ContentView
             ToggleFromButton.Text = "Verbergen";
         }
     }
+
+    private void ToggleAuthButtonClicked(object? sender, EventArgs e)
+    {
+        if (AuthDetailsGrid.IsVisible)
+        {
+            AuthDetailsGrid.IsVisible = false;
+            ToggleAuthButton.Text = "Auth";
+        }
+        else
+        {
+            AuthDetailsGrid.IsVisible = true;
+            ToggleAuthButton.Text = "Verbergen";
+        }
+    }
 }

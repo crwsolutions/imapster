@@ -16,7 +16,7 @@ public class EmailRepository : IEmailRepository
     {
         using var connection = new SqliteConnection($"Data Source={_dbPath}");
         var email = await connection.QuerySingleOrDefaultAsync<EmailViewModel>(
-            "SELECT Id, FromAddress as `From`, ToAddress as `To`, CcAddress as `Cc`, BccAddress as `Bcc`, Date, Subject, Body, IsRead, FolderId, AccountId, Attachments, Size, AiSummary, AiCategory, AiDelete, AiDeleteMotivation FROM Emails WHERE Id = @Id AND AccountId = @AccountId AND FolderId = @FolderId",
+            "SELECT Id, FromAddress as `From`, ToAddress as `To`, CcAddress as `Cc`, BccAddress as `Bcc`, ReturnPath, MessageId, EnvelopeTo, DeliveredTo, DkimDomain, SpfResult, OriginIp, OriginHost, Date, Subject, Body, IsRead, FolderId, AccountId, Attachments, Size, AiSummary, AiCategory, AiDelete, AiDeleteMotivation FROM Emails WHERE Id = @Id AND AccountId = @AccountId AND FolderId = @FolderId",
             new { Id = id, AccountId = accountId, FolderId = folderId });
         if (email != null)
             return email;
@@ -28,7 +28,7 @@ public class EmailRepository : IEmailRepository
     {
         using var connection = new SqliteConnection($"Data Source={_dbPath}");
         var emails = await connection.QueryAsync<EmailViewModel>(
-            "SELECT Id, FromAddress as `From`, ToAddress as `To`, CcAddress as `Cc`, BccAddress as `Bcc`, Date, Subject, Body, IsRead, FolderId, AccountId, Attachments, Size, AiSummary, AiCategory, AiDelete, AiDeleteMotivation FROM Emails WHERE FolderId = @FolderId AND AccountId = @AccountId",
+            "SELECT Id, FromAddress as `From`, ToAddress as `To`, CcAddress as `Cc`, BccAddress as `Bcc`, ReturnPath, MessageId, EnvelopeTo, DeliveredTo, DkimDomain, SpfResult, OriginIp, OriginHost, Date, Subject, Body, IsRead, FolderId, AccountId, Attachments, Size, AiSummary, AiCategory, AiDelete, AiDeleteMotivation FROM Emails WHERE FolderId = @FolderId AND AccountId = @AccountId",
             new { FolderId = folderId, AccountId = accountId });
         return [.. emails];
     }
@@ -37,7 +37,7 @@ public class EmailRepository : IEmailRepository
     {
         using var connection = new SqliteConnection($"Data Source={_dbPath}");
         await connection.ExecuteAsync(
-            "INSERT INTO Emails (Id, FromAddress, ToAddress, CcAddress, BccAddress, Date, Subject, Body, IsRead, FolderId, AccountId, Attachments, Size, AiSummary, AiCategory, AiDelete, AiDeleteMotivation) VALUES (@Id, @From, @To, @Cc, @Bcc, @Date, @Subject, @Body, @IsRead, @FolderId, @AccountId, @Attachments, @Size, @AiSummary, @AiCategory, @AiDelete, @AiDeleteMotivation)",
+            "INSERT INTO Emails (Id, FromAddress, ToAddress, CcAddress, BccAddress, ReturnPath, MessageId, EnvelopeTo, DeliveredTo, DkimDomain, SpfResult, OriginIp, OriginHost, Date, Subject, Body, IsRead, FolderId, AccountId, Attachments, Size, AiSummary, AiCategory, AiDelete, AiDeleteMotivation) VALUES (@Id, @From, @To, @Cc, @Bcc, @ReturnPath, @MessageId, @EnvelopeTo, @DeliveredTo, @DkimDomain, @SpfResult, @OriginIp, @OriginHost, @Date, @Subject, @Body, @IsRead, @FolderId, @AccountId, @Attachments, @Size, @AiSummary, @AiCategory, @AiDelete, @AiDeleteMotivation)",
             email);
     }
 
@@ -45,7 +45,7 @@ public class EmailRepository : IEmailRepository
     {
         using var connection = new SqliteConnection($"Data Source={_dbPath}");
         await connection.ExecuteAsync(
-            "UPDATE Emails SET FromAddress = @From, ToAddress = @To, CcAddress = @Cc, BccAddress = @Bcc, Date = @Date, Subject = @Subject, Body = @Body, IsRead = @IsRead, Attachments = @Attachments, Size = @Size, AiSummary = @AiSummary, AiCategory = @AiCategory, AiDelete = @AiDelete, AiDeleteMotivation = @AiDeleteMotivation WHERE Id = @Id AND FolderId = @FolderId AND AccountId = @AccountId",
+            "UPDATE Emails SET FromAddress = @From, ToAddress = @To, CcAddress = @Cc, BccAddress = @Bcc, ReturnPath = @ReturnPath, MessageId = @MessageId, EnvelopeTo = @EnvelopeTo, DeliveredTo = @DeliveredTo, DkimDomain = @DkimDomain, SpfResult = @SpfResult, OriginIp = @OriginIp, OriginHost = @OriginHost, Date = @Date, Subject = @Subject, Body = @Body, IsRead = @IsRead, Attachments = @Attachments, Size = @Size, AiSummary = @AiSummary, AiCategory = @AiCategory, AiDelete = @AiDelete, AiDeleteMotivation = @AiDeleteMotivation WHERE Id = @Id AND FolderId = @FolderId AND AccountId = @AccountId",
             email);
     }
 
@@ -73,8 +73,8 @@ public class EmailRepository : IEmailRepository
 
         const string sql = @"
             INSERT OR REPLACE INTO Emails 
-            (Id, FromAddress, ToAddress, CcAddress, BccAddress, Date, Subject, Body, IsRead, FolderId, AccountId, Attachments, Size, AiSummary, AiCategory, AiDelete, AiDeleteMotivation)
-            VALUES (@Id, @From, @To, @Cc, @Bcc, @Date, @Subject, @Body, @IsRead, @FolderId, @AccountId, @Attachments, @Size, @AiSummary, @AiCategory, @AiDelete, @AiDeleteMotivation)";
+            (Id, FromAddress, ToAddress, CcAddress, BccAddress, ReturnPath, MessageId, EnvelopeTo, DeliveredTo, DkimDomain, SpfResult, OriginIp, OriginHost, Date, Subject, Body, IsRead, FolderId, AccountId, Attachments, Size, AiSummary, AiCategory, AiDelete, AiDeleteMotivation)
+            VALUES (@Id, @From, @To, @Cc, @Bcc, @ReturnPath, @MessageId, @EnvelopeTo, @DeliveredTo, @DkimDomain, @SpfResult, @OriginIp, @OriginHost, @Date, @Subject, @Body, @IsRead, @FolderId, @AccountId, @Attachments, @Size, @AiSummary, @AiCategory, @AiDelete, @AiDeleteMotivation)";
 
         await connection.ExecuteAsync(sql, emails);
     }

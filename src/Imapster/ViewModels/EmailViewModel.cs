@@ -113,6 +113,18 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
 
     [GeneratedRegex(@"^""?(?<display>[^""<]+)""?\s*<.*>$")]
     private static partial Regex EmailRegEx { get; }
+
+    [GeneratedRegex(@";\s*d=([^;]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex DkimDomainRegex { get; }
+
+    [GeneratedRegex(@"SPF_(?:PASS|FAIL|SOFTFAIL|NONE|NEUTRAL|TEMPERROR|PERMERROR)")]
+    private static partial Regex SpfTokenRegex { get; }
+
+    [GeneratedRegex(@"\[(?<ip>[\da-fA-F.:]+)\]")]
+    private static partial Regex OriginIpRegex { get; }
+
+    [GeneratedRegex(@"by\s+(?<host>\S+)")]
+    private static partial Regex OriginHostRegex { get; }
     [ObservableProperty]
 
     public partial uint Id { get; set; } = default!;
@@ -151,6 +163,52 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
     public partial string? Bcc { get; set; }
 
     public bool HasBcc => !string.IsNullOrWhiteSpace(Bcc);
+
+    // Sender-auth provenance (Return-Path, DKIM, SPF, originating hop). Persisted so it
+    // survives offline; parsed from the MIME headers in FromMessage.
+    [ObservableProperty]
+    public partial string? ReturnPath { get; set; }
+
+    [ObservableProperty]
+    public partial string? MessageId { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEnvelopeTo))]
+    public partial string? EnvelopeTo { get; set; }
+
+    public bool HasEnvelopeTo => !string.IsNullOrWhiteSpace(EnvelopeTo);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDeliveredTo))]
+    public partial string? DeliveredTo { get; set; }
+
+    public bool HasDeliveredTo => !string.IsNullOrWhiteSpace(DeliveredTo);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDkim))]
+    public partial string? DkimDomain { get; set; }
+
+    public bool HasDkim => !string.IsNullOrWhiteSpace(DkimDomain);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSpf))]
+    public partial string? SpfResult { get; set; }
+
+    public bool HasSpf => !string.IsNullOrWhiteSpace(SpfResult);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOrigin))]
+    [NotifyPropertyChangedFor(nameof(OriginDisplay))]
+    public partial string? OriginIp { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOrigin))]
+    [NotifyPropertyChangedFor(nameof(OriginDisplay))]
+    public partial string? OriginHost { get; set; }
+
+    public bool HasOrigin => !string.IsNullOrWhiteSpace(OriginIp) || !string.IsNullOrWhiteSpace(OriginHost);
+
+    public string OriginDisplay => HasOrigin ? $"{OriginHost} [{OriginIp}]" : string.Empty;
 
     [ObservableProperty]
     public partial DateTime Date { get; set; } = default!;
@@ -217,6 +275,39 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
 
     public bool CanArchiveAll => CanArchive && HasAttachments;
 
+    private static string? GetHeaderValue(MimeMessage message, string field) =>
+        message.Headers.FirstOrDefault(h => string.Equals(h.Field, field, StringComparison.OrdinalIgnoreCase))?.Value;
+
+    private static List<string> GetHeaderValues(MimeMessage message, string field) =>
+        [.. message.Headers.Where(h => string.Equals(h.Field, field, StringComparison.OrdinalIgnoreCase)).Select(h => h.Value)];
+
+    private static string? ParseSpfResult(MimeMessage message)
+    {
+        var receivedSpf = GetHeaderValue(message, "Received-SPF");
+        if (!string.IsNullOrWhiteSpace(receivedSpf))
+            return receivedSpf;
+
+        var spamStatus = GetHeaderValue(message, "X-Spam-Status");
+        if (string.IsNullOrWhiteSpace(spamStatus))
+            return null;
+
+        var m = SpfTokenRegex.Match(spamStatus);
+        return m.Success ? m.Value : null;
+    }
+
+    private static (string? ip, string? host) ParseOriginHop(MimeMessage message)
+    {
+        var received = GetHeaderValues(message, "Received");
+        if (received.Count == 0)
+            return (null, null);
+
+        // Received headers are newest-first; the last one is the originating hop.
+        var origin = received[^1];
+        var ip = OriginIpRegex.Match(origin);
+        var host = OriginHostRegex.Match(origin);
+        return (ip.Success ? ip.Groups["ip"].Value : null, host.Success ? host.Groups["host"].Value : null);
+    }
+
     public static EmailViewModel FromMessage(MimeMessage message, UniqueId id, string folderId, int accountId, long? size, MessageFlags? flags)
     {
         var attachments = message.Attachments
@@ -233,6 +324,9 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
             ? string.Join(",", attachments)
             : null;
 
+        var (originIp, originHost) = ParseOriginHop(message);
+        var dkimMatch = DkimDomainRegex.Match(GetHeaderValue(message, "DKIM-Signature") ?? string.Empty);
+
         return new EmailViewModel
         {
             Id = id.Id,
@@ -240,6 +334,14 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
             To = message.To.ToString(),
             Cc = message.Cc.ToString(),
             Bcc = message.Bcc.ToString(),
+            ReturnPath = GetHeaderValue(message, "Return-Path"),
+            MessageId = message.MessageId,
+            EnvelopeTo = GetHeaderValue(message, "Envelope-to"),
+            DeliveredTo = GetHeaderValue(message, "Delivered-To"),
+            DkimDomain = dkimMatch.Success ? dkimMatch.Groups[1].Value.Trim() : null,
+            SpfResult = ParseSpfResult(message),
+            OriginIp = originIp,
+            OriginHost = originHost,
             Date = message.Date.DateTime,
             Subject = message.Subject ?? "-",
             Body = message.HtmlBody?.Trim() ?? message.TextBody?.Trim() ?? "",
@@ -258,6 +360,14 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
         nameof(To) => To,
         nameof(Cc) => Cc,
         nameof(Bcc) => Bcc,
+        nameof(ReturnPath) => ReturnPath,
+        nameof(MessageId) => MessageId,
+        nameof(EnvelopeTo) => EnvelopeTo,
+        nameof(DeliveredTo) => DeliveredTo,
+        nameof(DkimDomain) => DkimDomain,
+        nameof(SpfResult) => SpfResult,
+        nameof(OriginIp) => OriginIp,
+        nameof(OriginHost) => OriginHost,
         nameof(AiDelete) => AiDelete,
         nameof(Id) => Id,
         nameof(Date) => Date,
@@ -524,6 +634,14 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
             To = newEmail.To;
             Cc = newEmail.Cc;
             Bcc = newEmail.Bcc;
+            ReturnPath = newEmail.ReturnPath;
+            MessageId = newEmail.MessageId;
+            EnvelopeTo = newEmail.EnvelopeTo;
+            DeliveredTo = newEmail.DeliveredTo;
+            DkimDomain = newEmail.DkimDomain;
+            SpfResult = newEmail.SpfResult;
+            OriginIp = newEmail.OriginIp;
+            OriginHost = newEmail.OriginHost;
             Date = newEmail.Date;
             Subject = newEmail.Subject;
             Body = newEmail.Body;

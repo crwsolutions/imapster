@@ -67,9 +67,31 @@
                             WidthRequest="28" HeightRequest="28" Margin="8,0,0,0"
                             IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasBcc}" />
                     </Grid>
-                    <Button Grid.Column="1" x:Name="ToggleFromButton" Text="Gegevens" Clicked="ToggleFromButtonClicked" BackgroundColor="{StaticResource Primary}" TextColor="White" CornerRadius="14" WidthRequest="100" HeightRequest="28" Margin="8,0,0,0" />
+
+                    <HorizontalStackLayout Grid.Column="1" Grid.Row="0" Spacing="8" VerticalOptions="End">
+                        <Button x:Name="ToggleFromButton" Text="Gegevens" Clicked="ToggleFromButtonClicked" BackgroundColor="{StaticResource Primary}" TextColor="White" CornerRadius="14" WidthRequest="100" HeightRequest="28" />
+                        <Button x:Name="ToggleAuthButton" Text="Auth" Clicked="ToggleAuthButtonClicked" BackgroundColor="{StaticResource Primary}" TextColor="White" CornerRadius="14" WidthRequest="80" HeightRequest="28" />
+                    </HorizontalStackLayout>
 
                     <local:ToggleSwitchView Grid.Row="0" Grid.Column="2" VerticalOptions="End" LeftText="HTML" RightText="RAW" Margin="0,0,0,6" Toggled="ToggleSwitchView_Toggled" />
+                </Grid>
+
+                <!-- Sender-auth provenance block: toggled by the Auth button -->
+                <Grid x:Name="AuthDetailsGrid" IsVisible="False" ColumnDefinitions="100, *" RowDefinitions="auto,auto,auto,auto,auto,auto,auto" RowSpacing="6" Margin="0,8,0,0">
+                    <Label Grid.Row="0" Text="Envelope-to:" Margin="0,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasEnvelopeTo}" />
+                    <Label Grid.Row="0" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.EnvelopeTo}" Margin="5,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasEnvelopeTo}" />
+                    <Label Grid.Row="1" Text="Delivered-To:" Margin="0,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasDeliveredTo}" />
+                    <Label Grid.Row="1" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.DeliveredTo}" Margin="5,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasDeliveredTo}" />
+                    <Label Grid.Row="2" Text="Return-Path:" Margin="0,2,0,0" />
+                    <Label Grid.Row="2" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.ReturnPath}" Margin="5,2,0,0" LineBreakMode="TailTruncation" />
+                    <Label Grid.Row="3" Text="Message-ID:" Margin="0,2,0,0" />
+                    <Label Grid.Row="3" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.MessageId}" Margin="5,2,0,0" LineBreakMode="TailTruncation" />
+                    <Label Grid.Row="4" Text="DKIM:" Margin="0,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasDkim}" />
+                    <Label Grid.Row="4" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.DkimDomain}" Margin="5,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasDkim}" />
+                    <Label Grid.Row="5" Text="SPF:" Margin="0,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasSpf}" />
+                    <Label Grid.Row="5" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.SpfResult}" Margin="5,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasSpf}" />
+                    <Label Grid.Row="6" Text="Origin:" Margin="0,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasOrigin}" />
+                    <Label Grid.Row="6" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.OriginDisplay}" Margin="5,2,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasOrigin}" />
                 </Grid>
 
             </VerticalStackLayout>

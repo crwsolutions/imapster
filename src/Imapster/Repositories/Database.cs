@@ -42,11 +42,19 @@ internal static class Database
             Debug.WriteLine("Migration: Added AttachmentArchivePath column to Accounts table");
         }
 
-        // Add CcAddress/BccAddress columns to the Emails table if missing
+        // Add Cc/Bcc and sender-auth columns to the Emails table if missing
         foreach (var (column, definition) in new[]
         {
             ("CcAddress", "NVARCHAR(255) NULL"),
             ("BccAddress", "NVARCHAR(255) NULL"),
+            ("ReturnPath", "NVARCHAR(500) NULL"),
+            ("MessageId", "NVARCHAR(500) NULL"),
+            ("EnvelopeTo", "NVARCHAR(255) NULL"),
+            ("DeliveredTo", "NVARCHAR(255) NULL"),
+            ("DkimDomain", "NVARCHAR(255) NULL"),
+            ("SpfResult", "NVARCHAR(255) NULL"),
+            ("OriginIp", "NVARCHAR(64) NULL"),
+            ("OriginHost", "NVARCHAR(255) NULL"),
         })
         {
             var emailCheck = new SqliteCommand(
@@ -109,6 +117,14 @@ internal static class Database
             ToAddress NVARCHAR(255) NOT NULL,
             CcAddress NVARCHAR(255) NULL,
             BccAddress NVARCHAR(255) NULL,
+            ReturnPath NVARCHAR(500) NULL,
+            MessageId NVARCHAR(500) NULL,
+            EnvelopeTo NVARCHAR(255) NULL,
+            DeliveredTo NVARCHAR(255) NULL,
+            DkimDomain NVARCHAR(255) NULL,
+            SpfResult NVARCHAR(255) NULL,
+            OriginIp NVARCHAR(64) NULL,
+            OriginHost NVARCHAR(255) NULL,
             Date DATETIME NOT NULL,
             Subject NVARCHAR(255) NOT NULL,
             Body TEXT NOT NULL,
