@@ -83,81 +83,35 @@ public sealed class HtmlStyle
     public string? WhiteSpace { get; set; }
 
     /// <summary>
-    /// Creates a copy of this style.
-    /// </summary>
-    public HtmlStyle Clone()
-    {
-        return new HtmlStyle
-        {
-            FontFamily = FontFamily,
-            FontSize = FontSize,
-            FontWeightBold = FontWeightBold,
-            FontStyleItalic = FontStyleItalic,
-            FontStrikeThrough = FontStrikeThrough,
-            FontUnderline = FontUnderline,
-            Color = Color,
-            BackgroundColor = BackgroundColor,
-            TextDecoration = TextDecoration,
-            TextAlign = TextAlign,
-            TextTransform = TextTransform,
-            TextIndentSet = TextIndentSet,
-            TextIndent = TextIndent,
-            MarginTopSet = MarginTopSet,
-            MarginTop = MarginTop,
-            MarginRightSet = MarginRightSet,
-            MarginRight = MarginRight,
-            MarginBottomSet = MarginBottomSet,
-            MarginBottom = MarginBottom,
-            MarginLeftSet = MarginLeftSet,
-            MarginLeft = MarginLeft,
-            PaddingTopSet = PaddingTopSet,
-            PaddingTop = PaddingTop,
-            PaddingRightSet = PaddingRightSet,
-            PaddingRight = PaddingRight,
-            PaddingBottomSet = PaddingBottomSet,
-            PaddingBottom = PaddingBottom,
-            PaddingLeftSet = PaddingLeftSet,
-            PaddingLeft = PaddingLeft,
-            WidthSet = WidthSet,
-            Width = Width,
-            HeightSet = HeightSet,
-            Height = Height,
-            BorderTopWidthSet = BorderTopWidthSet,
-            BorderTopWidth = BorderTopWidth,
-            BorderTopColor = BorderTopColor,
-            BorderRightWidthSet = BorderRightWidthSet,
-            BorderRightWidth = BorderRightWidth,
-            BorderRightColor = BorderRightColor,
-            BorderBottomWidthSet = BorderBottomWidthSet,
-            BorderBottomWidth = BorderBottomWidth,
-            BorderBottomColor = BorderBottomColor,
-            BorderLeftWidthSet = BorderLeftWidthSet,
-            BorderLeftWidth = BorderLeftWidth,
-            BorderLeftColor = BorderLeftColor,
-            Display = Display,
-            Position = Position,
-            TopSet = TopSet,
-            Top = Top,
-            RightSet = RightSet,
-            Right = Right,
-            BottomSet = BottomSet,
-            Bottom = Bottom,
-            LeftSet = LeftSet,
-            Left = Left,
-            ListStyleType = ListStyleType,
-            ListStylePositionSet = ListStylePositionSet,
-            ListStylePosition = ListStylePosition,
-            VerticalAlign = VerticalAlign,
-            WhiteSpace = WhiteSpace
-        };
-    }
-
-    /// <summary>
     /// Merges this style with a parent style, with this style's values taking precedence.
+    /// Only CSS-inheritable properties flow down from the parent: box-model properties
+    /// (margin, padding, border), dimensions (width, height) and positioning are never
+    /// inherited - cloning the parent let one cell's padding shrink every nested table
+    /// level and repeated a margin on every descendant.
     /// </summary>
     public HtmlStyle MergeWith(HtmlStyle? parent)
     {
-        var result = parent?.Clone() ?? new HtmlStyle();
+        var result = new HtmlStyle();
+
+        if (parent is not null)
+        {
+            if (parent.FontFamily is not null) result.FontFamily = parent.FontFamily;
+            result.FontSize = parent.FontSize;
+            result.FontWeightBold = parent.FontWeightBold;
+            result.FontStyleItalic = parent.FontStyleItalic;
+            result.FontStrikeThrough = parent.FontStrikeThrough;
+            result.FontUnderline = parent.FontUnderline;
+            if (parent.Color is not null) result.Color = parent.Color;
+            if (parent.BackgroundColor is not null) result.BackgroundColor = parent.BackgroundColor;
+            if (parent.TextDecoration != TextDecoration.None) result.TextDecoration = parent.TextDecoration;
+            result.TextAlign = parent.TextAlign;
+            if (parent.TextTransform is not null) result.TextTransform = parent.TextTransform;
+            if (parent.TextIndentSet) { result.TextIndentSet = true; result.TextIndent = parent.TextIndent; }
+            if (parent.ListStyleType is not null) result.ListStyleType = parent.ListStyleType;
+            if (parent.ListStylePositionSet) { result.ListStylePositionSet = true; result.ListStylePosition = parent.ListStylePosition; }
+            if (parent.VerticalAlign != VerticalAlign.Baseline) result.VerticalAlign = parent.VerticalAlign;
+            if (parent.WhiteSpace is not null) result.WhiteSpace = parent.WhiteSpace;
+        }
 
         if (FontFamily is not null) result.FontFamily = FontFamily;
         if (FontSize != 16) result.FontSize = FontSize;

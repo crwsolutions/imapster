@@ -35,6 +35,37 @@ public partial class HtmlViewer : SKCanvasView
     private double _lastRenderedWidth = -1;
     private readonly Dictionary<FontStyleKey, SKTypeface> _typefaceCache = new();
 
+    // Cycle counters: diagnostic only, used to detect a measure/paint loop.
+    private int _measureCount;
+    private int _paintCount;
+    private int _heightSetCount;
+
+    // Diagnostic: count of image-bearing lines rendered during the current Render call.
+    private int _renderLineImageCount;
+
+    // Maps an image source to its image bytes, or null when the image is unavailable. Set by
+    // the host (a closure over the email's inline-image dictionary). Remote sources are
+    // never passed here: the layout engine classifies them as unavailable first, so they
+    // never trigger a fetch.
+    public Func<string, byte[]?>? ImageProvider
+    {
+        get => _layoutEngine.ImageProvider;
+        set
+        {
+            if (ReferenceEquals(_layoutEngine.ImageProvider, value))
+                return;
+
+            // A new provider belongs to a new email: drop the per-viewer bitmap cache so a
+            // cid:signature from the previous email can never leak into the next one.
+            _layoutEngine.ImageProvider = value;
+            ClearBitmapCache();
+        }
+    }
+
+    // Per-viewer bitmap cache: the decoded SKBitmap of each image, keyed by source, so a
+    // re-layout (e.g. after images arrive) does not re-decode the same bytes.
+    private readonly Dictionary<string, SKBitmap> _imageBitmapCache = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Key identifying a unique font style for caching purposes.
     /// </summary>
@@ -60,6 +91,9 @@ public partial class HtmlViewer : SKCanvasView
         {
             TraceLine($"Html set ({html.Length:N0} chars), reusing parse: {view._parsedHtml == html}");
             view._renderContext.HtmlContent = html;
+            // New HTML belongs to a new (or changed) email: drop the per-viewer bitmap cache
+            // so a cid:signature from the previous email cannot leak into the next one.
+            view.ClearBitmapCache();
             view.ParseAndLayout();
         }
     }
@@ -159,6 +193,16 @@ public partial class HtmlViewer : SKCanvasView
 #pragma warning restore CS0067
 
     /// <summary>
+    /// Raised when the desired content height changes (a parse or re-layout produced a
+    /// different height than before). A host in a ScrollView can use this to re-measure
+    /// the scroll content, because the height is pushed straight to the native canvas
+    /// (HeightRequest), which does not make the MAUI layout re-run for this element:
+    /// without the re-measure the ScrollView's scroll extent stays at the previous
+    /// email's height and the bottom of a taller email becomes unreachable.
+    /// </summary>
+    public event EventHandler? ContentHeightChanged;
+
+    /// <summary>
     /// Creates a new instance of the HtmlViewer.
     /// </summary>
     public HtmlViewer()
@@ -182,24 +226,110 @@ public partial class HtmlViewer : SKCanvasView
         IgnorePixelScaling = true;
         VerticalOptions = LayoutOptions.Start;
         HorizontalOptions = LayoutOptions.Start;
+
+        // Decode through the per-viewer bitmap cache so a re-layout does not decode the
+        // same image bytes a second time (the layout re-runs on every re-layout pass).
+        _layoutEngine.ImageDecoder = DecodeImageCached;
     }
+
+    /// <summary>
+    /// Re-lays the current content out at the last rendered width, so that images that
+    /// became available (the provider now returns bytes) are laid out and drawn in place.
+    /// Call this once the <see cref="ImageProvider"/> has data (e.g. when the email's
+    /// inline images have been fetched). A no-op when nothing has been rendered yet.
+    /// </summary>
+    public void RefreshImages()
+    {
+        if (_layoutRoot is null || string.IsNullOrEmpty(_renderContext.HtmlContent))
+            return;
+
+        var width = _lastRenderedWidth > 0 ? _lastRenderedWidth : Bounds.Width;
+        if (width <= 0)
+            return;
+
+        var sw = Stopwatch.StartNew();
+        var htmlRoot = EnsureParsed();
+        if (htmlRoot is not null)
+        {
+            _layoutRoot = _layoutEngine.Layout(htmlRoot, (float)width);
+            _lastRenderedWidth = width;
+            sw.Stop();
+            TraceLine($"RefreshImages: re-layout(width={width:F0}) {sw.ElapsedMilliseconds} ms");
+        }
+
+        ApplyHeightRequest(GetDesiredHeight());
+        InvalidateSurface();
+    }
+
+    /// <summary>
+    /// Decodes image bytes, caching the decoded bitmap by a content hash so a re-layout of
+    /// the same email does not decode the same image a second time.
+    /// </summary>
+    private SKBitmap? DecodeImageCached(byte[] bytes)
+    {
+        var key = bytes.Length + ":" + System.BitConverter.ToString(bytes, 0, Math.Min(64, bytes.Length));
+
+        lock (_imageBitmapCache)
+        {
+            if (_imageBitmapCache.TryGetValue(key, out var cached))
+                return cached;
+        }
+
+        var sw = Stopwatch.StartNew();
+        var bitmap = SKBitmap.Decode(bytes);
+        sw.Stop();
+        TraceLine($"decode image ({bytes.Length:N0} bytes): {sw.ElapsedMilliseconds} ms");
+        if (bitmap is null || bitmap.Width == 0 || bitmap.Height == 0)
+        {
+            bitmap?.Dispose();
+            return null;
+        }
+
+        lock (_imageBitmapCache)
+        {
+            _imageBitmapCache[key] = bitmap;
+        }
+
+        return bitmap;
+    }
+
+    private void ClearBitmapCache()
+    {
+        lock (_imageBitmapCache)
+        {
+            foreach (var bitmap in _imageBitmapCache.Values)
+                bitmap.Dispose();
+            _imageBitmapCache.Clear();
+        }
+    }
+
+    private double _lastAllocatedWidth = -1;
+    private double _lastAllocatedHeight = -1;
 
     /// <summary>
     /// Called when the size of this element changes.
     /// Ensures the canvas is repainted when the viewer is resized.
+    /// Guards against repeated calls with the same size (the layout system can call this
+    /// multiple times during a single layout pass), which would queue redundant repaints.
     /// </summary>
     protected override void OnSizeAllocated(double width, double height)
     {
         base.OnSizeAllocated(width, height);
 
-        Debug.WriteLine($"OnSizeAllocated called with width: {width}, height: {height}");
+        if (Math.Abs(width - _lastAllocatedWidth) < 0.1 && Math.Abs(height - _lastAllocatedHeight) < 0.1)
+            return;
 
+        _lastAllocatedWidth = width;
+        _lastAllocatedHeight = height;
+        Debug.WriteLine($"OnSizeAllocated width: {width:F0}, height: {height:F0}");
         InvalidateSurface();
     }
 
     protected override Size MeasureOverride(double widthConstraint, double heightConstraint)
     {
-        Debug.WriteLine($"MeasureOverride called with widthConstraint: {widthConstraint}, heightConstraint: {heightConstraint}");
+        _measureCount++;
+        if (_measureCount <= 10 || _measureCount % 50 == 0)
+            TraceLine($"measure #{_measureCount}: width={widthConstraint:F1}, height={heightConstraint:F1}, lastMeasured={_lastMeasuredWidth:F1}");
 
         // Check if width constraint has changed
         bool widthChanged = Math.Abs(widthConstraint - _lastMeasuredWidth) > 0.1;
@@ -222,7 +352,24 @@ public partial class HtmlViewer : SKCanvasView
                 {
                     _layoutRoot = layoutRoot;
                     _lastRenderedWidth = widthConstraint;
-                    TraceLine($"measure(width={widthConstraint:F0}): parse+layout {sw.ElapsedMilliseconds} ms");
+                    var lineBoxCount = 0;
+                    void CountLineBoxes(LayoutNode n)
+                    {
+                        lineBoxCount += n.LineBoxes.Count;
+                        foreach (var c in n.Children)
+                            CountLineBoxes(c);
+                    }
+                    CountLineBoxes(layoutRoot);
+                    var imageCount = 0;
+                    void CountImages(LayoutNode n)
+                    {
+                        if (n.HtmlNode?.Type == HtmlElementType.Image)
+                            imageCount++;
+                        foreach (var c in n.Children)
+                            CountImages(c);
+                    }
+                    CountImages(layoutRoot);
+                    TraceLine($"measure #{_measureCount}(width={widthConstraint:F0}): parse+layout {sw.ElapsedMilliseconds} ms, height={layoutRoot.Height:F0}, lineBoxes={lineBoxCount}, images={imageCount}");
                 }
             }
             catch { }
@@ -309,10 +456,14 @@ public partial class HtmlViewer : SKCanvasView
     private void ApplyHeightRequest(double desiredHeight)
     {
         if (Math.Abs(HeightRequest - desiredHeight) > 0.5)
+        {
+            _heightSetCount++;
+            TraceLine($"heightSet #{_heightSetCount}: {HeightRequest:F0} -> {desiredHeight:F0}");
             HeightRequest = desiredHeight;
-
-        if (_layoutRoot is not null && Parent is Grid parent && Math.Abs(parent.HeightRequest - desiredHeight) > 0.5)
-            parent.HeightRequest = desiredHeight;
+            // The HeightRequest only resizes the native canvas; notify the host so the
+            // scroll content gets re-measured and the scroll extent follows the height.
+            ContentHeightChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void OnPaintSurface(object? sender, SKPaintSurfaceEventArgs e)
@@ -320,7 +471,12 @@ public partial class HtmlViewer : SKCanvasView
         if (e.Surface == null)
             return;
 
-        Debug.WriteLine($"OnPaintSurface called with canvas size: {e.Surface.Canvas.DeviceClipBounds.Width}x{e.Surface.Canvas.DeviceClipBounds.Height}");
+        _paintCount++;
+        if (_paintCount <= 10 || _paintCount % 50 == 0)
+        {
+            var canvasSize = e.Surface.Canvas.DeviceClipBounds;
+            TraceLine($"paint #{_paintCount}: canvas={canvasSize.Width}x{canvasSize.Height}, bounds={Bounds.Width:F1}x{Bounds.Height:F1}, lastRenderedW={_lastRenderedWidth:F1}, layoutH={_layoutRoot?.Height:F0}");
+        }
 
         // Get the actual rendered width from bounds
         var currentWidth = Bounds.Width;
@@ -348,7 +504,7 @@ public partial class HtmlViewer : SKCanvasView
                     _layoutRoot = _layoutEngine.Layout(htmlRoot, (float)currentWidth);
                     _lastRenderedWidth = currentWidth;
                     sw.Stop();
-                    TraceLine($"paint(width={currentWidth:F0}): parse+layout {sw.ElapsedMilliseconds} ms");
+                    TraceLine($"paint #{_paintCount}(width={currentWidth:F0}): parse+layout {sw.ElapsedMilliseconds} ms, height={GetDesiredHeight():F0}");
                 }
             }
             catch { }
@@ -358,8 +514,8 @@ public partial class HtmlViewer : SKCanvasView
         var renderSw = Stopwatch.StartNew();
         Render(e.Surface.Canvas);
         renderSw.Stop();
-        if (renderSw.ElapsedMilliseconds > 50)
-            TraceLine($"paint: render {renderSw.ElapsedMilliseconds} ms");
+        if (renderSw.ElapsedMilliseconds > 50 || _paintCount <= 10)
+            TraceLine($"paint #{_paintCount}: render {renderSw.ElapsedMilliseconds} ms");
     }
 
     private string GetTextFromHtmlNode(HtmlNode node, int start, int end)
@@ -394,17 +550,35 @@ public partial class HtmlViewer : SKCanvasView
         InvalidateSurface();
     }
 
+    // Maximum recursion depth for RenderNode: prevents infinite recursion when the layout
+    // tree has a cycle (a node that is its own ancestor). A legitimate email layout is
+    // never deeper than this (the deepest marketing-email table nesting is ~30 levels).
+    private const int MaxRenderDepth = 200;
+
     private void Render(SKCanvas canvas)
     {
         canvas.Clear(BackgroundColor.ParseColorString());
         if (_layoutRoot == null)
             return;
 
-        RenderNode(canvas, _layoutRoot, 0, 0);
+        _renderLineImageCount = 0;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        RenderNode(canvas, _layoutRoot, 0, 0, depth: 0);
+        sw.Stop();
+        if (sw.ElapsedMilliseconds > 50 || _renderLineImageCount > 3)
+            TraceLine($"Render: {sw.ElapsedMilliseconds} ms, imageLinesRendered={_renderLineImageCount}");
     }
 
-    private void RenderNode(SKCanvas canvas, LayoutNode node, double offsetX, double offsetY)
+    private void RenderNode(SKCanvas canvas, LayoutNode node, double offsetX, double offsetY, int depth)
     {
+        if (depth > MaxRenderDepth)
+        {
+            // Layout tree cycle detected (a node is its own ancestor): skip this subtree
+            // instead of recursing infinitely. Log once so the cycle can be found.
+            TraceLine($"RenderNode: depth {depth} exceeds {MaxRenderDepth}, skipping subtree at offset ({offsetX:F0},{offsetY:F0})");
+            return;
+        }
+
         // Render background and borders
         if (node.BackgroundColor is not null)
         {
@@ -429,17 +603,20 @@ public partial class HtmlViewer : SKCanvasView
         var isListItem = node.HtmlNode?.Type == HtmlElementType.ListItem;
         var markerWidthOffset = isListItem ? node.FontSize * 1.5 : 0;
 
-        // Render block children first (they are positioned absolutely)
+        // Render block children first (they are positioned absolutely). Image children are
+        // not drawn here: they are inline objects, so the line that contains them draws
+        // them in place (the span loop in RenderLine), which keeps the image on the line
+        // even when the line is rendered through a child's LineBoxes.
         foreach (var child in node.Children)
         {
             if (child.LayoutType == LayoutType.Block)
             {
-                RenderNode(canvas, child, offsetX + child.X, offsetY + child.Y);
+                RenderNode(canvas, child, offsetX + child.X, offsetY + child.Y, depth + 1);
             }
         }
 
         // Render inline content: recurse through inline children until we reach text nodes or LineBoxes
-        RenderInlineContent(canvas, node, contentOffsetX + markerWidthOffset, contentOffsetY);
+        RenderInlineContent(canvas, node, contentOffsetX + markerWidthOffset, contentOffsetY, depth);
     }
 
     /// <summary>
@@ -486,8 +663,11 @@ public partial class HtmlViewer : SKCanvasView
     /// Renders inline content. Renders LineBoxes if the node has them, otherwise recurses into children.
     /// When rendering parent LineBoxes, we use them for positioning but render children for styling.
     /// </summary>
-    private void RenderInlineContent(SKCanvas canvas, LayoutNode node, double offsetX, double offsetY)
+    private void RenderInlineContent(SKCanvas canvas, LayoutNode node, double offsetX, double offsetY, int depth)
     {
+        if (depth > MaxRenderDepth)
+            return;
+
         // If this node has LineBoxes (it's a leaf or contains inline text that was laid out), render them
         if (node.LineBoxes.Count > 0)
         {
@@ -534,7 +714,7 @@ public partial class HtmlViewer : SKCanvasView
                 if (child.LayoutType == LayoutType.Inline)
                 {
                     // Recurse into inline child with its offset
-                    RenderInlineContent(canvas, child, offsetX + child.X, offsetY + child.Y);
+                    RenderInlineContent(canvas, child, offsetX + child.X, offsetY + child.Y, depth + 1);
                 }
                 else if (child.LayoutType == LayoutType.None && child.HtmlNode?.Type == HtmlElementType.Text)
                 {
@@ -545,8 +725,253 @@ public partial class HtmlViewer : SKCanvasView
         }
     }
 
-    private void RenderInlineNode(SKCanvas canvas, LayoutNode node, double offsetX, double offsetY)
+    /// <summary>
+    /// Draws a laid-out image node at its position (X, Y = line top + baseline - height):
+    /// the decoded bitmap when the image is available, otherwise a gray rounded placeholder
+    /// box with the alt text centered. Remote and unknown sources are never fetched, so they
+    /// always take the placeholder path.
+    /// </summary>
+    internal static void RenderImageNode(SKCanvas canvas, LayoutNode node, double x, double y)
     {
+        var width = node.ImageWidth;
+        var height = node.ImageHeight;
+        if (width <= 0 || height <= 0)
+            return;
+
+        if (node.ImageAvailable && node.ImageBitmap is { } bitmap)
+        {
+            using var paint = new SKPaint { IsAntialias = true };
+            var rect = new SKRect((float)x, (float)y, (float)(x + width), (float)(y + height));
+            var sampling = new SKSamplingOptions(SKFilterMode.Linear);
+            canvas.DrawBitmap(bitmap, rect, sampling, paint);
+            return;
+        }
+
+        DrawImagePlaceholder(canvas, node, x, y, width, height);
+    }
+
+    /// <summary>
+    /// Draws the image (or its placeholder) with its bottom on the given baseline: the
+    /// image top is the baseline minus the image height, the CSS rule for inline replaced
+    /// elements. Returns the X after the image so the caller can continue the line.
+    /// </summary>
+    internal static double RenderImageAtBaseline(SKCanvas canvas, LayoutNode imageNode, double x, float baseline)
+    {
+        var width = imageNode.ImageWidth;
+        var height = imageNode.ImageHeight;
+        if (width <= 0 || height <= 0)
+            return x;
+
+        // Diagnostic: log when the X position is unreasonably large (>10000px), so a
+        // broken layout (a node positioned at a garbage X) can be found.
+        if (Math.Abs(x) > 10000)
+            TraceLine($"RenderImageAtBaseline: x={x:F0}, baseline={baseline:F0}, w={width:F0}, h={height:F0}, src='{imageNode.Src}'");
+
+        RenderImageNode(canvas, imageNode, x, baseline - height);
+        return x + width;
+    }
+
+    /// <summary>
+    /// Builds the map of object-character position (line-relative index) to the style span
+    /// that stands for it (a span whose source node is the image), for lines that contain
+    /// image object characters. Returns null when the line has no image, so the plain text
+    /// path stays untouched.
+    /// </summary>
+    internal static Dictionary<int, LineBox.InlineStyleSpan>? BuildLineImageMap(LineBox line)
+    {
+        if (line.Text.IndexOf('\uFFFC') < 0)
+            return null;
+
+        var map = new Dictionary<int, LineBox.InlineStyleSpan>();
+        foreach (var span in line.StyleSpans)
+        {
+            if (span.Length == 0)
+                continue;
+
+            // The object character may stand for an image the span's source wraps (an
+            // <a> or other inline container around an icon) rather than the image
+            // itself; resolve the image the span represents before mapping it.
+            var imageSource = ResolveImageSource(span.SourceNode);
+            if (imageSource is null)
+                continue;
+
+            var start = line.Text.IndexOf('\uFFFC', span.StartIndex);
+            if (start < 0 || start >= span.StartIndex + span.Length)
+                continue;
+
+            // One object character per image span (a line holds one image between words at
+            // most); the first one wins when an image is drawn alone on the line. When the
+            // span's source wraps the image (a link), point the entry at the image node so
+            // the renderer draws its bitmap instead of the object glyph.
+            if (!map.ContainsKey(start))
+                map[start] = imageSource == span.SourceNode
+                    ? span
+                    : new LineBox.InlineStyleSpan
+                    {
+                        StartIndex = span.StartIndex,
+                        Length = span.Length,
+                        BaselineOffset = span.BaselineOffset,
+                        SourceNode = imageSource
+                    };
+        }
+
+        return map;
+    }
+
+    /// <summary>
+    /// Returns the image a style span represents: the span's source when that source is
+    /// an image, or the first image among the source's descendants when the source wraps
+    /// one (an <c>&lt;a&gt;</c> or other inline container around an icon);
+    /// <see langword="null"/> when the span does not represent an image.
+    /// </summary>
+    internal static LayoutNode? ResolveImageSource(LayoutNode? source)
+    {
+        if (source is null)
+            return null;
+        if (source.HtmlNode?.Type == HtmlElementType.Image)
+            return source;
+
+        foreach (var child in source.Children)
+        {
+            var found = ResolveImageSource(child);
+            if (found is not null)
+                return found;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Draws a text run that may contain image object characters (U+FFFC): the text runs
+    /// are drawn with the given font and paint, each object character is replaced by the
+    /// image it stands for (drawn with its bottom on the span baseline), and the returned
+    /// X is advanced by the image width. With no object character this reduces to a plain
+    /// <c>DrawText</c> plus its measured width.
+    /// </summary>
+    internal static double DrawTextWithImages(SKCanvas canvas, SKFont font, LineBox line, Dictionary<int, LineBox.InlineStyleSpan>? imageMap, string text, double x, float baseline, SKPaint paint, int lineIndex)
+    {
+        var cursor = x;
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (imageMap is not null && text[i] == '\uFFFC' && imageMap.TryGetValue(lineIndex + i, out var span))
+            {
+                var imageNode = span.SourceNode!;
+                // Diagnostic: log when the cursor position is unreasonably large (>10000px)
+                if (Math.Abs(cursor) > 10000)
+                    TraceLine($"DrawTextWithImages: cursor={cursor:F0}, imageX={cursor}, imageW={imageNode.ImageWidth:F0}, src='{imageNode.Src}'");
+                cursor = RenderImageAtBaseline(canvas, imageNode, cursor, baseline - (float)span.BaselineOffset);
+                // Advance past the object character: without this the loop redraws the
+                // same image forever (the index never moves), which is exactly the
+                // ZorgDomein hang. The else-branch advances i on its own (run scan);
+                // this branch must do it explicitly.
+                i++;
+            }
+            else
+            {
+                var runStart = i;
+                while (i < text.Length && (imageMap is null || text[i] != '\uFFFC' || !imageMap.ContainsKey(lineIndex + i)))
+                    i++;
+
+                var run = text.Substring(runStart, i - runStart);
+                canvas.DrawText(run, (float)cursor, baseline, SKTextAlign.Left, font, paint);
+                cursor += font.MeasureText(run);
+            }
+        }
+
+        return cursor;
+    }
+
+    /// <summary>
+    /// Measures a text run that may contain image object characters, substituting the image
+    /// width for each object character it stands for (see <see cref="DrawTextWithImages"/>).
+    /// </summary>
+    internal static double MeasureTextWithImages(string text, SKFont font, LineBox line, Dictionary<int, LineBox.InlineStyleSpan> imageMap, int lineIndex)
+    {
+        if (text.IndexOf('\uFFFC') < 0)
+            return font.MeasureText(text);
+
+        // The image map is keyed by absolute position in the line text (the run starts at
+        // lineIndex), so look it up with the line-relative index; an index relative to
+        // this run would miss every entry when lineIndex > 0 (the selection path),
+        // leaving the object character measured as a normal glyph.
+        var width = 0.0;
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (text[i] == '\uFFFC' && imageMap.TryGetValue(lineIndex + i, out var span))
+            {
+                width += span.SourceNode?.ImageWidth > 0 ? span.SourceNode!.ImageWidth : font.MeasureText("\uFFFC");
+                i++;
+            }
+            else
+            {
+                var runStart = i;
+                while (i < text.Length && (text[i] != '\uFFFC' || !imageMap.ContainsKey(lineIndex + i)))
+                    i++;
+                width += font.MeasureText(text.Substring(runStart, i - runStart));
+            }
+        }
+
+        return width;
+    }
+
+    /// <summary>
+    /// Draws the placeholder for a missing image: a rounded gray box with the alt text
+    /// centered, so a remote or unknown <c>src</c> is visible instead of a silent gap.
+    /// </summary>
+    internal static void DrawImagePlaceholder(SKCanvas canvas, LayoutNode node, double x, double y, double width, double height)
+    {
+        var rect = new SKRect((float)x, (float)y, (float)(x + width), (float)(y + height));
+
+        using var boxPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Color = SKColor.Parse("#D9D9D9"),
+            Style = SKPaintStyle.Fill
+        };
+        canvas.DrawRoundRect(rect, 4, 4, boxPaint);
+
+        using var strokePaint = new SKPaint
+        {
+            IsAntialias = true,
+            Color = SKColor.Parse("#BFBFBF"),
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 1
+        };
+        canvas.DrawRoundRect(rect, 4, 4, strokePaint);
+
+        // Centered alt text (the node's alt, or nothing when it has none).
+        var alt = node.Alt;
+        if (string.IsNullOrWhiteSpace(alt))
+            return;
+
+        using var altFont = new SKFont(SKTypeface.Default)
+        {
+            Size = (float)Math.Clamp(node.FontSize, 10, 14)
+        };
+        var textWidth = altFont.MeasureText(alt);
+        var textX = x + (width - textWidth) / 2;
+        var textY = y + height / 2 + (altFont.Metrics.Descent + altFont.Metrics.Ascent) / 2;
+
+        // Diagnostic: log when the coordinates are unreasonably large (>10000px), so a
+        // broken layout (a node positioned at a garbage X) can be found.
+        if (Math.Abs(textX) > 10000 || Math.Abs(textY) > 10000)
+            TraceLine($"DrawImagePlaceholder: x={x:F0}, y={y:F0}, w={width:F0}, h={height:F0}, textX={textX:F0}, textY={textY:F0}, alt='{alt}'");
+
+        using var altPaint = new SKPaint
+        {
+            IsAntialias = true,
+            Color = SKColor.Parse("#767676")
+        };
+        canvas.DrawText(alt, (float)textX, (float)textY, SKTextAlign.Left, altFont, altPaint);
+    }
+
+    private void RenderInlineNode(SKCanvas canvas, LayoutNode node, double offsetX, double offsetY, int depth)
+    {
+        if (depth > MaxRenderDepth)
+            return;
+
         if (node.LineBoxes.Count > 0)
         {
             foreach (var line in node.LineBoxes)
@@ -557,7 +982,7 @@ public partial class HtmlViewer : SKCanvasView
             foreach (var child in node.Children)
             {
                 if (child.LayoutType == LayoutType.Inline)
-                    RenderInlineNode(canvas, child, offsetX + child.X, offsetY + child.Y);
+                    RenderInlineNode(canvas, child, offsetX + child.X, offsetY + child.Y, depth + 1);
                 else if (child.LayoutType == LayoutType.None && child.HtmlNode?.Type == HtmlElementType.Text)
                     RenderTextNode(canvas, child, offsetX + child.X, offsetY + child.Y, node);
             }
@@ -634,6 +1059,30 @@ public partial class HtmlViewer : SKCanvasView
         {
             using var font = CreateNodeFont(node);
 
+            // Map of object character (line index) -> image span, so the span loop can draw
+            // the image in place of the object character and skip decorations on it.
+            var lineImageMap = BuildLineImageMap(line);
+
+            // Diagnostic: when a line contains an image object character, log how many
+            // times this line is being rendered, its X offset, its text length and the total
+            // number of object characters in it. A line being drawn at a huge X (the cause
+            // of the cursor marching to X=10000+) means either the line is rendered many
+            // times (count grows) or a single line's text holds a huge run of object chars
+            // (objectCount grows). This distinguishes the two without dumping the text.
+            if (lineImageMap is not null && lineImageMap.Count > 0)
+            {
+                _renderLineImageCount++;
+                var objectCount = 0;
+                foreach (var c in line.Text)
+                    if (c == '\uFFFC')
+                        objectCount++;
+                // Log every call (not just first 8): the hang means the same line is
+                // rendered many times, and we need to see the x argument (offsetX + lineBox.X)
+                // for each call to distinguish "one call with huge x" from "many calls with
+                // increasing x".
+                TraceLine($"RenderLine #img{_renderLineImageCount}: x={x:F0}, y={y:F0}, lineX={line.X:F0}, lineW={line.Width:F0}, textLen={line.Text.Length}, spans={line.StyleSpans.Count}, imgMap={lineImageMap.Count}, objectChars={objectCount}");
+            }
+
             // Render text with per-span styling using StyleSpans
             if (line.StyleSpans.Count > 0)
             {
@@ -650,7 +1099,8 @@ public partial class HtmlViewer : SKCanvasView
                     if (span.StartIndex + span.Length > line.Text.Length)
                         continue;
 
-                    // Render gap before this span with unstyled text
+                    // Render gap before this span with unstyled text (drawing any image
+                    // object characters it contains in place of the object glyph)
                     if (textIndex < span.StartIndex)
                     {
                         var gapLength = span.StartIndex - textIndex;
@@ -660,8 +1110,7 @@ public partial class HtmlViewer : SKCanvasView
                             IsAntialias = true,
                             Color = node.TextColor?.ParseColorString() ?? _renderContext.TextColor.ParseColorString()
                         };
-                        canvas.DrawText(gapText, (float)currentX, (float)(y + line.Baseline), SKTextAlign.Left, font, gapPaint);
-                        currentX += font.MeasureText(gapText);
+                        currentX = DrawTextWithImages(canvas, font, line, lineImageMap, gapText, currentX, (float)(y + line.Baseline), gapPaint, textIndex);
                         textIndex = span.StartIndex;
                     }
 
@@ -685,7 +1134,15 @@ public partial class HtmlViewer : SKCanvasView
                     // avoid a redundant font creation; otherwise create the span's own
                     // font and dispose it when this span is done.
                     var spanBaseline = (float)(y + line.Baseline + span.BaselineOffset);
-                    if (ReferenceEquals(sourceNode, node))
+                    if (lineImageMap is not null)
+                    {
+                        // The span text can contain image object characters (U+FFFC): draw
+                        // the text runs with the span styling, then each image at its
+                        // position, and advance X by the image width. No text decorations
+                        // are drawn on the object character itself.
+                        currentX = DrawTextWithImages(canvas, ReferenceEquals(sourceNode, node) ? font : CreateNodeFont(sourceNode), line, lineImageMap, spanText, currentX, spanBaseline, paint, span.StartIndex);
+                    }
+                    else if (ReferenceEquals(sourceNode, node))
                     {
                         currentX += DrawSpan(canvas, font, spanText, currentX, spanBaseline, sourceNode, paint, isSpanLink);
                     }
@@ -698,7 +1155,7 @@ public partial class HtmlViewer : SKCanvasView
                     textIndex = span.StartIndex + span.Length;
                 }
 
-                // Render remaining text after last span
+                // Render remaining text after last span (with any image object characters)
                 if (textIndex < line.Text.Length)
                 {
                     var remainingText = line.Text.Substring(textIndex);
@@ -707,7 +1164,7 @@ public partial class HtmlViewer : SKCanvasView
                         IsAntialias = true,
                         Color = node.TextColor?.ParseColorString() ?? _renderContext.TextColor.ParseColorString()
                     };
-                    canvas.DrawText(remainingText, (float)currentX, (float)(y + line.Baseline), SKTextAlign.Left, font, remainingPaint);
+                    currentX = DrawTextWithImages(canvas, font, line, lineImageMap, remainingText, currentX, (float)(y + line.Baseline), remainingPaint, textIndex);
                 }
             }
             else
@@ -760,7 +1217,11 @@ public partial class HtmlViewer : SKCanvasView
                     if (selectLength > 0 && selectStart - lineStart < line.Text.Length)
                     {
                         var selectionText = line.Text.Substring(selectStart - lineStart, Math.Min(selectLength, line.Text.Length - (selectStart - lineStart)));
-                        var selectionWidth = font.MeasureText(selectionText);
+                        // A selection that includes an image object character is measured
+                        // with the image width, so the highlight box fits the image.
+                        var selectionWidth = BuildLineImageMap(line) is { } selectionImageMap
+                            ? MeasureTextWithImages(selectionText, font, line, selectionImageMap, selectStart - lineStart)
+                            : font.MeasureText(selectionText);
                         var selectionY = y - (float)(node.FontSize * 0.25f);
 
                         using var selectionPaint = new SKPaint

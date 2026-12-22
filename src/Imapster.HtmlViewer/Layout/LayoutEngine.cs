@@ -23,6 +23,20 @@ public sealed class LayoutEngine
     private readonly double _defaultFontSize;
     private readonly string _defaultFontFamily;
     private readonly Dictionary<FontStyleKey, SKTypeface> _typefaceCache = new();
+
+    /// <summary>
+    /// Maps an image source to its image bytes, or null when the image is unavailable. Set by
+    /// the host (the viewer) so that images are resolved during layout, in the content width
+    /// they are laid out in. Remote sources are never passed here (they are classified as
+    /// unavailable first).
+    /// </summary>
+    public Func<string, byte[]?>? ImageProvider { get; set; }
+
+    /// <summary>
+    /// Decodes image bytes into a bitmap. Set by the host (the viewer) so that decoded
+    /// bitmaps can be cached across re-layouts; null decodes with SkiaSharp directly.
+    /// </summary>
+    public Func<byte[], SKBitmap?>? ImageDecoder { get; set; }
     private readonly Dictionary<LineMetricsKey, (double Ascent, double Descent, double Baseline, double LineHeight)> _lineMetricsCache = new();
 
     // Default margins for block elements (in em units, relative to font size)
@@ -34,6 +48,20 @@ public sealed class LayoutEngine
     private const double DefaultListItemPadding = 0.5;
     private const double DefaultMarkerWidth = 2.5; // Width for list markers in em (bullet + space)
     private const double DefaultTableCellPadding = 4; // Default padding for td/th cells (px)
+
+    // Inline images are laid out as a single object-replacement character in the text flow, the
+    // same construct browsers' layout engines use.
+    private const char ObjectCharacter = '\uFFFC';
+
+    // Explicit image dimensions above this are treated as the spacer-image hack used by many
+    // marketing emails (e.g. <img width="600" height="9999"> for a one-pixel gap): the layout
+    // engine clamps them back to a one-pixel line instead of laying out a giant image.
+    private const double MaxImageDimension = 4096;
+
+    // A missing image (unknown cid, remote source, undecodable bytes) is drawn as a gray
+    // placeholder box with the alt text, at this size when the source carries no dimensions.
+    private const double PlaceholderWidth = 160;
+    private const double PlaceholderHeight = 120;
 
     /// <summary>
     /// Gets the font line metrics (ascent, descent, baseline, line height) for a node's font.
@@ -144,6 +172,285 @@ public sealed class LayoutEngine
     }
 
     /// <summary>
+    /// Resolves the display size of every image node in the given layout tree, using the image
+    /// bytes produced by the provider. Remote sources are classified as unavailable and are
+    /// never passed to the provider, so they never trigger a fetch. The tree must already be
+    /// laid out at <paramref name="containerWidth"/> (see <see cref="Layout"/>), so the image
+    /// width can be clamped to the content width it will be laid out in.
+    /// </summary>
+    /// <param name="layoutRoot">The laid-out layout tree root.</param>
+    /// <param name="containerWidth">The width the content is laid out in.</param>
+    /// <param name="imageProvider">Maps a source to its image bytes, or null when unavailable.</param>
+    public void ResolveImages(LayoutNode layoutRoot, double containerWidth, Func<string, byte[]?>? imageProvider)
+    {
+        var imageNodes = new List<LayoutNode>();
+        CollectImageNodes(layoutRoot, imageNodes);
+        foreach (var imageNode in imageNodes)
+            ResolveImageNode(imageNode, containerWidth, imageProvider);
+    }
+
+    /// <summary>
+    /// Resolves a single image node's display size (see <see cref="ResolveImages"/>).
+    /// </summary>
+    public void ResolveImageNode(LayoutNode imageNode, double containerWidth, Func<string, byte[]?>? imageProvider)
+    {
+        var src = imageNode.Src ?? string.Empty;
+        var explicitWidth = 0.0;
+        if (TryParseLength(GetExplicitDimension(imageNode, "width"), out var parsedWidth))
+            explicitWidth = parsedWidth;
+        var explicitHeight = 0.0;
+        if (TryParseLength(GetExplicitDimension(imageNode, "height"), out var parsedHeight))
+            explicitHeight = parsedHeight;
+        var (available, bitmap) = ResolveImage(src, imageProvider);
+
+        var width = available && bitmap is not null && bitmap.Width > 0
+            ? bitmap.Width
+            : (explicitWidth > 0 ? explicitWidth : PlaceholderWidth);
+        var height = available && bitmap is not null && bitmap.Height > 0
+            ? bitmap.Height
+            : (explicitHeight > 0 ? explicitHeight : PlaceholderHeight);
+
+        // The aspect ratio comes from the decoded bitmap. An explicit width scales the height
+        // proportionally; an explicit height (with no width) scales the width.
+        if (available && bitmap is not null && bitmap.Width > 0 && bitmap.Height > 0)
+        {
+            if (explicitWidth > 0 && explicitWidth <= MaxImageDimension)
+            {
+                width = explicitWidth;
+                height = explicitWidth * bitmap.Height / bitmap.Width;
+            }
+            else if (explicitHeight > 0 && explicitHeight <= MaxImageDimension)
+            {
+                height = explicitHeight;
+                width = explicitHeight * bitmap.Width / bitmap.Height;
+            }
+        }
+
+        // Explicit dimensions above the cap are the spacer-image hack; clamp them to a one-pixel
+        // line so a <img width="600" height="9999"> stays a 1px gap instead of a giant box.
+        width = Math.Min(Math.Max(width, 0), Math.Min(containerWidth, MaxImageDimension));
+        height = explicitHeight > MaxImageDimension ? 1 : Math.Min(Math.Max(height, 0), MaxImageDimension);
+
+        imageNode.ImageWidth = width;
+        imageNode.ImageHeight = height;
+        imageNode.ImageAvailable = available;
+        imageNode.ImageBitmap = bitmap;
+        // The node's layout size is the image size, so the inline flow can measure it directly.
+        imageNode.Width = width;
+        imageNode.Height = height;
+    }
+
+    private void CollectImageNodes(LayoutNode node, List<LayoutNode> imageNodes)
+    {
+        if (node.HtmlNode?.Type == HtmlElementType.Image)
+            imageNodes.Add(node);
+
+        foreach (var child in node.Children)
+            CollectImageNodes(child, imageNodes);
+    }
+
+    private static string? GetExplicitDimension(LayoutNode node, string name)
+    {
+        // The HTML attribute (width="640", height="9999") wins; the CSS dimension
+        // (style="width:...", style="height:...") is the fallback for images that size
+        // themselves with inline CSS only.
+        if (node.HtmlNode?.Attributes.TryGetValue(name, out var attribute) == true && !string.IsNullOrWhiteSpace(attribute))
+            return attribute;
+
+        var style = node.HtmlNode?.Style;
+        if (style is null)
+            return null;
+
+        return name switch
+        {
+            "width" when style.WidthSet => style.Width.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "height" when style.HeightSet => style.Height.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => null
+        };
+    }
+
+    private static bool TryParseLength(string? value, out double length)
+    {
+        length = 0;
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+
+        var trimmed = value.Trim();
+
+        if (trimmed.EndsWith('%', StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        foreach (var unit in new[] { "rem", "em", "pt", "px" })
+        {
+            if (trimmed.EndsWith(unit, StringComparison.OrdinalIgnoreCase))
+            {
+                var number = trimmed.AsSpan(0, trimmed.Length - unit.Length);
+                if (double.TryParse(number, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+                {
+                    length = unit switch
+                    {
+                        "rem" => parsed * 16,
+                        "em" => parsed * 16,
+                        "pt" => parsed * 1.333,
+                        _ => parsed
+                    };
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        return double.TryParse(trimmed, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out length);
+    }
+
+    /// <summary>
+    /// Classifies an image source and returns the decoded bitmap when the image is available.
+    /// <c>data:</c> URIs are self-contained and decode directly (no provider, no fetch);
+    /// <c>cid:</c> and bare/relative sources are looked up through the provider; absolute URLs
+    /// (<c>http(s)://</c>, <c>//host/...</c>) are never looked up and stay unavailable.
+    /// </summary>
+    private (bool Available, SKBitmap? Bitmap) ResolveImage(string src, Func<string, byte[]?>? imageProvider)
+    {
+        var trimmed = src.Trim();
+
+        // Data URIs carry their payload inline in the HTML: decode them directly instead of
+        // treating them as remote (no fetch, no provider round-trip).
+        if (trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            return DecodeDataUri(trimmed);
+
+        if (IsRemoteSource(trimmed))
+            return (false, null);
+
+        var id = trimmed;
+        if (id.StartsWith("cid:", StringComparison.OrdinalIgnoreCase))
+        {
+            // The cid is the part after the scheme, with any <> envelope stripped and
+            // lowercased, matching how the content-id is keyed by the app service.
+            id = id[4..].Trim().Trim('<', '>').Trim();
+            id = id.ToLowerInvariant();
+        }
+
+        if (imageProvider is null || id.Length == 0)
+            return (false, null);
+
+        var bytes = imageProvider(id);
+        if (bytes is null || bytes.Length == 0)
+            return (false, null);
+
+        var bitmap = ImageDecoder is not null ? ImageDecoder(bytes) : DecodeImage(bytes);
+        return (bitmap is not null, bitmap);
+    }
+
+    /// <summary>
+    /// Measures a line of text in which image object characters (U+FFFC) count their image
+    /// width instead of a glyph. The source map (see <see cref="BuildCharSourceMap"/>) gives
+    /// the source node of every character, so the object character resolves to the image
+    /// node it stands for; text runs are measured with the plain font metric. Without any
+    /// object character this is exactly <see cref="MeasureText"/> on the line text.
+    /// </summary>
+    private double MeasureImageAware(string text, LayoutNode node, List<LayoutNode> charSources, int textStartIndex)
+    {
+        if (text.IndexOf(ObjectCharacter) < 0)
+            return MeasureText(text, node);
+
+        var width = 0.0;
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (text[i] == ObjectCharacter)
+            {
+                var source = textStartIndex + i < charSources.Count ? charSources[textStartIndex + i] : null;
+                width += source is not null && source.HtmlNode?.Type == HtmlElementType.Image && source.ImageWidth > 0
+                    ? source.ImageWidth
+                    : MeasureText(text.AsSpan(i, 1), node);
+                i++;
+            }
+            else
+            {
+                var runStart = i;
+                while (i < text.Length && text[i] != ObjectCharacter)
+                    i++;
+                width += MeasureText(text.AsSpan(runStart, i - runStart), node);
+            }
+        }
+
+        return width;
+    }
+
+    private static bool IsRemoteSource(string src)
+    {
+        if (src.Length == 0)
+            return false;
+
+        // Protocol-relative URLs (//host/...) are remote even without a scheme prefix.
+        if (src.StartsWith("//", StringComparison.Ordinal))
+            return true;
+
+        // Absolute URLs with a scheme (http://, https://, ftp://, ...). data: URIs are not
+        // remote: they are self-contained and decode before this check (see ResolveImage).
+        var colonIndex = src.IndexOf(':');
+        return colonIndex > 0 &&
+            (src.StartsWith("http", StringComparison.OrdinalIgnoreCase) ||
+             src.StartsWith("ftp", StringComparison.OrdinalIgnoreCase) ||
+             src.StartsWith("file", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Decodes a data URI (<c>data:[&lt;mediatype&gt;][;base64],&lt;payload&gt;</c>) into a bitmap.
+    /// The payload is inline content, so it goes through the same decoder path as provider
+    /// bytes (including the per-viewer bitmap cache). Returns unavailable when the URI is
+    /// malformed, not base64-encoded, or the payload does not decode to a bitmap.
+    /// </summary>
+    private (bool Available, SKBitmap? Bitmap) DecodeDataUri(string src)
+    {
+        var commaIndex = src.IndexOf(',');
+        if (commaIndex <= 5) // a header must follow "data:"
+            return (false, null);
+
+        var header = src.AsSpan(5, commaIndex - 5);
+        if (!header.Contains("base64", StringComparison.OrdinalIgnoreCase))
+            return (false, null);
+
+        // Browsers tolerate whitespace in base64 payloads; wrapped email bodies have it.
+        var source = src.AsSpan(commaIndex + 1);
+        var chars = new char[source.Length];
+        var count = 0;
+        foreach (var c in source)
+        {
+            if (!char.IsWhiteSpace(c))
+                chars[count++] = c;
+        }
+        var payload = new string(chars, 0, count);
+        if (payload.Length == 0)
+            return (false, null);
+
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(payload);
+        }
+        catch (FormatException)
+        {
+            return (false, null);
+        }
+
+        var bitmap = ImageDecoder is not null ? ImageDecoder(bytes) : DecodeImage(bytes);
+        return (bitmap is not null, bitmap);
+    }
+
+    private static SKBitmap? DecodeImage(byte[] bytes)
+    {
+        try
+        {
+            return SKBitmap.Decode(bytes);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Gets whether this node has already been laid out for the given width. Layout propagates
     /// the resolved content width while converting the tree, so a node normally reaches layout
     /// exactly once; the guard keeps a containing block from laying out a subtree repeatedly,
@@ -154,6 +461,55 @@ public sealed class LayoutEngine
 
     private static void MarkLaidOut(LayoutNode node, double availableWidth) =>
         node.LaidOutWidth = availableWidth;
+
+    /// <summary>
+    /// Lays out a node (or re-lays it out when the width changed), dispatching on its layout
+    /// type the way a fresh layout from <see cref="Layout"/> does.
+    /// </summary>
+    /// <remarks>
+    /// Layout is not reentrant: a node's layout depends only on its own width, so laying
+    /// out the root at a new width is enough. Every other node is reached through its
+    /// parent's layout and, like a fresh layout from <see cref="Layout"/>, takes the
+    /// <see cref="IsLaidOutAt"/> guard the first time its width matches and the re-layout
+    /// pass the second time (a child laid out at a different width must be laid out
+    /// again). Laid-out nodes are therefore always reached in a single pass.
+    /// </remarks>
+    private void ReLayout(LayoutNode node, double availableWidth)
+    {
+        switch (node.LayoutType)
+        {
+            case LayoutType.Block when node.HtmlNode?.Type == HtmlElementType.TableRow:
+                LayoutTableRow(node, availableWidth);
+                break;
+
+            case LayoutType.Block:
+                LayoutBlockNode(node, availableWidth);
+                break;
+
+            case LayoutType.Inline:
+                LayoutInlineNode(node, availableWidth);
+                break;
+
+            case LayoutType.None when node.HtmlNode?.Type == HtmlElementType.Text:
+                LayoutTextNode(node, availableWidth);
+                break;
+
+            case LayoutType.None when node.Children.Count > 0:
+                // Unknown/deprecated elements (e.g. the legacy <font> wrapper used by many
+                // emails) have no explicit layout type. Without this their content is never
+                // laid out or rendered. Mirror CSS blockification: treat the element as a
+                // block when it contains block-level children, otherwise as inline.
+                node.LayoutType = node.Children.Any(c => c.LayoutType == LayoutType.Block)
+                    ? LayoutType.Block
+                    : LayoutType.Inline;
+
+                if (node.LayoutType == LayoutType.Block)
+                    LayoutBlockNode(node, availableWidth);
+                else
+                    LayoutInlineNode(node, availableWidth);
+                break;
+        }
+    }
 
     /// <summary>
     /// Resolves the node's border-box width and the width its children lay out in. A fixed
@@ -239,6 +595,13 @@ public sealed class LayoutEngine
         // Apply default margins for block elements if not explicitly set
         ApplyDefaultMargins(layoutNode, htmlNode.Type, mergedStyle.FontSize);
 
+        // Images join the text flow as a single inline object (U+FFFC). Resolve their display
+        // size here, in the content width they are laid out in, so the inline flow below can
+        // measure them and line-break around them. Remote sources are classified as
+        // unavailable and are never looked up, so they never trigger a fetch.
+        if (htmlNode.Type == HtmlElementType.Image)
+            ResolveImageNode(layoutNode, availableWidth, ImageProvider);
+
         // Convert children with the width they will actually be laid out in: their containing
         // block's content width for block elements, the inherited width for inline content.
         // Resolving it here (instead of letting the containing block relayout the subtree at
@@ -255,45 +618,8 @@ public sealed class LayoutEngine
             layoutNode.Children.Add(childLayoutNode);
         }
 
-        // Layout the node
-        if (layoutNode.LayoutType == LayoutType.Block)
-        {
-            if (htmlNode.Type == HtmlElementType.TableRow)
-                LayoutTableRow(layoutNode, availableWidth);
-            else
-                LayoutBlockNode(layoutNode, availableWidth);
-        }
-        else if (layoutNode.LayoutType == LayoutType.Inline)
-        {
-            LayoutInlineNode(layoutNode, availableWidth);
-        }
-        else if (layoutNode.LayoutType == LayoutType.None && layoutNode.HtmlNode?.Type == HtmlElementType.Text)
-        {
-            // Handle text nodes directly
-            LayoutTextNode(layoutNode, availableWidth);
-        }
-        else if (layoutNode.HtmlNode?.Type == HtmlElementType.LineBreak)
-        {
-            // BR elements create a line break with minimal height (just line height)
-            var brMetrics = GetLineMetrics(layoutNode.FontSize, layoutNode.FontFamily, layoutNode.FontBold, layoutNode.FontItalic);
-            layoutNode.Height = brMetrics.LineHeight;
-            layoutNode.Width = 0;
-        }
-        else if (layoutNode.LayoutType == LayoutType.None && layoutNode.Children.Count > 0)
-        {
-            // Unknown/deprecated elements (e.g. the legacy <font> wrapper used by many
-            // emails) have no explicit layout type. Without this their content is never
-            // laid out or rendered. Mirror CSS blockification: treat the element as a
-            // block when it contains block-level children, otherwise as inline.
-            layoutNode.LayoutType = layoutNode.Children.Any(c => c.LayoutType == LayoutType.Block)
-                ? LayoutType.Block
-                : LayoutType.Inline;
-
-            if (layoutNode.LayoutType == LayoutType.Block)
-                LayoutBlockNode(layoutNode, availableWidth);
-            else
-                LayoutInlineNode(layoutNode, availableWidth);
-        }
+        // Layout the node (see ReLayout for the width-guarded layout pass)
+        ReLayout(layoutNode, availableWidth);
 
         return layoutNode;
     }
@@ -539,8 +865,17 @@ public sealed class LayoutEngine
                 // LineBreak elements insert a newline character to force line break
                 textBuilder.Append('\n');
             }
-            else
+            else if (child.HtmlNode?.Type == HtmlElementType.Image)
             {
+                // Images join the text flow as a single object-replacement character, the same
+                // construct browsers' layout engines use for inline replaced elements.
+                textBuilder.Append(ObjectCharacter);
+            }
+            else if (child.LayoutType != LayoutType.Block)
+            {
+                // Block descendants (e.g. a table wrapped in a link, the CTA pattern of
+                // marketing emails) are laid out as their own blocks. Letting their text
+                // join the inline flow as well would draw it a second time.
                 textBuilder.Append(CollectTextFromNode(child));
             }
         }
@@ -701,6 +1036,8 @@ public sealed class LayoutEngine
         var hasNonEmptyContent = !string.IsNullOrEmpty(text) &&
             (text.Any(c => c == '\u00A0') || text.Any(c => c != ' ' && c != '\t' && c != '\r' && c != '\n'));
 
+        node.LineBoxes.Clear();
+
         if (IsLaidOutAt(node, availableWidth))
             return;
 
@@ -733,6 +1070,8 @@ public sealed class LayoutEngine
     {
         if (IsLaidOutAt(node, availableWidth))
             return;
+
+        node.LineBoxes.Clear();
 
         var lines = new List<LineBox>();
         var currentX = 0.0;
@@ -957,8 +1296,26 @@ public sealed class LayoutEngine
         var maxAscent = spanMetrics.Max(m => m.Ascent);
         var maxDescent = spanMetrics.Max(m => m.Descent);
 
-        line.Height = maxAscent + maxDescent + 2;
-        line.Baseline = maxAscent + 1;
+        // A replaced element (image) sits on the baseline with its bottom on it and its top
+        // above it (CSS vertical-align: baseline): a tall image next to "Best regards,"
+        // grows the line upward to fit it. The renderer draws the image the same way
+        // (bottom on the baseline), so the image height must extend the space ABOVE the
+        // baseline - the space below it is the text descent only.
+        // The span's source can wrap the image (a link or span around an icon), so the
+        // image is resolved through the same helper the renderer uses to draw it; a
+        // wrapped image still has to grow the line, otherwise it is drawn over the
+        // neighbouring lines instead of taking its space in the flow.
+        var maxImageHeight = line.StyleSpans
+            .Select(s => Rendering.HtmlViewer.ResolveImageSource(s.SourceNode))
+            .Where(img => img is not null)
+            .Select(img => img!.ImageHeight)
+            .DefaultIfEmpty(0)
+            .Max();
+
+        var heightAboveBaseline = Math.Max(maxAscent, maxImageHeight);
+
+        line.Height = heightAboveBaseline + maxDescent + 2;
+        line.Baseline = heightAboveBaseline + 1;
 
         for (var i = 0; i < line.StyleSpans.Count; i++)
         {
@@ -1087,6 +1444,12 @@ public sealed class LayoutEngine
                 textBuilder.Append('\n');
                 charIndex += 1;
             }
+            else if (child.HtmlNode?.Type == HtmlElementType.Image)
+            {
+                // Images join the text flow as a single object-replacement character.
+                textBuilder.Append(ObjectCharacter);
+                charIndex += 1;
+            }
             else if (child.LayoutType == LayoutType.Inline)
             {
                 // Collect text from inline element
@@ -1108,6 +1471,17 @@ public sealed class LayoutEngine
     /// </summary>
     private void MapInlineChildSource(LayoutNode child, LayoutNode topLevelSource, List<LayoutNode> map)
     {
+        if (child.HtmlNode?.Type == HtmlElementType.Image)
+        {
+            // The image is a single object character mapped to the image node itself, so the
+            // line gets a style span that points at the image (its alt text and bitmap) even
+            // when the image is wrapped in a link or span. The object character is the only
+            // character of the image in the combined text, so exactly one map entry keeps
+            // every map index aligned with the text position it describes.
+            map.Add(child);
+            return;
+        }
+
         var source = child.LayoutType == LayoutType.Inline ? topLevelSource : child;
 
         if (child.HtmlNode?.Type == HtmlElementType.Text)
@@ -1119,6 +1493,16 @@ public sealed class LayoutEngine
         else if (child.HtmlNode?.Type == HtmlElementType.LineBreak)
         {
             map.Add(source);
+        }
+        else if (child.LayoutType == LayoutType.Inline)
+        {
+            // A styled inline element (link, bold, ...) contributes its full text to the
+            // combined text (same order as CollectInlineContent): one map entry per
+            // character, all pointing at the top-level element so the line keeps one style
+            // span per top-level child.
+            var text = CollectTextFromNode(child);
+            for (var i = 0; i < text.Length; i++)
+                map.Add(topLevelSource);
         }
         else
         {
@@ -1203,6 +1587,58 @@ public sealed class LayoutEngine
     }
 
     /// <summary>
+    /// Builds the style spans of a line from a per-line source-node map that is aligned
+    /// with the line text (one entry per line character, null for separator spaces the
+    /// line breaker inserted). The spaces are skipped (they belong to the span of the
+    /// character before them), so the spans cover the whole line even when it holds
+    /// several object characters with no text between them - the case where the denser
+    /// combined-text map (see <see cref="BuildLineStyleSpans"/>) would fall short.
+    /// </summary>
+    private void BuildLineSpansFromSources(LineBox line, List<LayoutNode?> charSources)
+    {
+        if (string.IsNullOrEmpty(line.Text) || charSources.Count != line.Text.Length)
+            return;
+
+        LayoutNode? source = null;
+        var spanStart = 0;
+
+        for (var i = 0; i < charSources.Count; i++)
+        {
+            var current = charSources[i];
+            if (current is null)
+                continue;
+
+            if (source is not null && ReferenceEquals(current, source))
+                continue;
+
+            if (source is not null)
+            {
+                line.StyleSpans.Add(new LineBox.InlineStyleSpan
+                {
+                    StartIndex = spanStart,
+                    Length = i - spanStart,
+                    SourceNode = source
+                });
+            }
+
+            source = current;
+            spanStart = i;
+        }
+
+        if (source is not null)
+        {
+            line.StyleSpans.Add(new LineBox.InlineStyleSpan
+            {
+                StartIndex = spanStart,
+                Length = charSources.Count - spanStart,
+                SourceNode = source
+            });
+        }
+
+        AlignLineSpans(line);
+    }
+
+    /// <summary>
     /// Breaks text into lines based on available width.
     /// Line height/baseline are derived from font metrics of the spans on each line, so mixed
     /// font-size lines get a correct (larger) line height.
@@ -1217,13 +1653,32 @@ public sealed class LayoutEngine
         var charSources = BuildCharSourceMap(text, node, inlineChildren);
         var currentY = 0.0;
         var currentLineText = new System.Text.StringBuilder();
+        // Per-line source-node map, kept aligned with currentLineText (one entry per line
+        // character, null for the separator spaces the line breaker inserts). The combined-
+        // text charSources map is denser than the line text when a line holds several
+        // object characters (image, inline element, ...) with no text between them, so it
+        // cannot be used to build the line's style spans: those must line up with the
+        // spaces the line text actually contains.
+        var lineCharSources = new List<LayoutNode?>();
         var currentWidth = 0.0;
         var charIndex = 0;
+        // Map index of the first character of the line being accumulated; the line text is
+        // a window of the combined text (with the newline dropped), so the LineBox character
+        // range stays aligned with charSources and with the word positions measured below.
         var lineStartChar = 0;
         // The space width is constant for the node's font, so measure it once instead of per word.
         var spaceWidth = MeasureText(" ", node);
+        // Object-aware measurement is active only for lines that contain an image (U+FFFC); a
+        // line without one is measured with the plain font metric (the text path is untouched).
+        var lineHasObject = false;
+        // Absolute character position in the combined text of the last character on the
+        // current line (exclusive), used for EndCharIndex and the next lineStartChar.
+        var lineEndChar = 0;
 
         // Emits the accumulated line, measuring its full text exactly once for the LineBox width.
+        // With an image on the line the width is measured word by word (the object character
+        // counts its image width, not a glyph); without one the plain metric is used, so the
+        // text-only path keeps measuring the line text in a single call.
         void EmitCurrentLine()
         {
             if (currentLineText.Length == 0)
@@ -1235,17 +1690,19 @@ public sealed class LayoutEngine
                 Text = lineText,
                 X = 0,
                 Y = currentY,
-                Width = MeasureText(lineText, node),
+                Width = lineHasObject ? MeasureImageAware(lineText, node, charSources, lineStartChar) : MeasureText(lineText, node),
                 StartCharIndex = lineStartChar,
-                EndCharIndex = charIndex
+                EndCharIndex = lineEndChar
             };
-            BuildLineStyleSpans(line, charSources);
+            BuildLineSpansFromSources(line, lineCharSources);
             lines.Add(line);
 
             currentY += line.Height;
-            lineStartChar = charIndex;
+            lineStartChar = lineEndChar;
             currentLineText.Clear();
+            lineCharSources.Clear();
             currentWidth = 0;
+            lineHasObject = false;
         }
 
         // Handle newlines explicitly (from <br/> elements)
@@ -1255,31 +1712,78 @@ public sealed class LayoutEngine
         while (segmentIndex < segments.Length)
         {
             var segment = segments[segmentIndex];
-            var words = segment.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-            foreach (var word in words)
+            // Tokenize the segment into atomic units: words (text runs split at spaces) and
+            // image object characters (U+FFFC). The segment starts at absolute position
+            // charIndex in the combined text; each token's absolute position is
+            // charIndex + offset-within-segment. charIndex is advanced past the entire
+            // segment after all tokens are processed.
+            var segmentStart = charIndex;
+            var tokens = new List<(string Text, bool IsObject, int AbsPos)>();
+            var pos = 0;
+            while (pos < segment.Length)
             {
-                var wordWidth = MeasureText(word, node);
+                while (pos < segment.Length && segment[pos] == ' ')
+                    pos++;
+                if (pos >= segment.Length)
+                    break;
+
+                var absPos = segmentStart + pos;
+                if (segment[pos] == ObjectCharacter)
+                {
+                    tokens.Add((ObjectCharacter.ToString(), true, absPos));
+                    pos++;
+                }
+                else
+                {
+                    var start = pos;
+                    while (pos < segment.Length && segment[pos] != ' ' && segment[pos] != ObjectCharacter)
+                        pos++;
+                    tokens.Add((segment[start..pos], false, absPos));
+                }
+            }
+
+            foreach (var (tokenText, isObject, absPos) in tokens)
+            {
+                var wordWidth = isObject
+                    ? (absPos < charSources.Count ? charSources[absPos]?.ImageWidth ?? 0 : 0)
+                    : MeasureText(tokenText, node);
                 var totalWidth = currentWidth + wordWidth + (currentLineText.Length > 0 ? spaceWidth : 0);
 
                 if (totalWidth <= availableWidth && currentLineText.Length > 0)
                 {
-                    // Word fits on current line - carry the running estimate forward; the
-                    // line is measured once when it is emitted.
-                    currentLineText.Append(" ").Append(word);
+                    currentLineText.Append(" ").Append(tokenText);
+                    // The inserted separator has no source node; the token characters map to
+                    // the combined-text sources at the token's absolute position.
+                    lineCharSources.Add(null);
+                    AppendTokenSources(tokenText, absPos);
                     currentWidth = totalWidth;
+                    lineHasObject |= isObject;
                 }
                 else
                 {
                     EmitCurrentLine();
-
-                    // Start new line with current word
-                    currentLineText.Append(word);
+                    currentLineText.Append(tokenText);
+                    AppendTokenSources(tokenText, absPos);
                     currentWidth = wordWidth;
+                    lineHasObject = isObject;
                 }
 
-                charIndex += word.Length + 1; // +1 for space
+                // Track the end of the current line (position after this token)
+                lineEndChar = absPos + tokenText.Length;
             }
+
+            // Appends one source-node entry per character of the token (null when the
+            // combined-text map has no entry there), keeping lineCharSources aligned with
+            // the line text.
+            void AppendTokenSources(string token, int absPos)
+            {
+                for (var c = 0; c < token.Length; c++)
+                    lineCharSources.Add(absPos + c < charSources.Count ? charSources[absPos + c] : null);
+            }
+
+            // Advance charIndex past the entire segment
+            charIndex += segment.Length;
 
             // Handle end of segment (either end of text or newline)
             var hadContent = currentLineText.Length > 0;
@@ -1340,6 +1844,14 @@ public sealed class LayoutEngine
             {
                 charIndex += 1;
             }
+            else if (child.HtmlNode?.Type == HtmlElementType.Image)
+            {
+                // The image is a single object character occupying its (resolved) image width.
+                // It has no LineBoxes: the renderer draws it directly from the node,
+                // positioned on the line baseline (bottom on the baseline, top above it).
+                childRanges.Add((charIndex, charIndex + 1, child, $"{ObjectCharacter}", child.ImageWidth, null));
+                charIndex += 1;
+            }
             else if (child.LayoutType == LayoutType.Inline)
             {
                 var text = CollectTextFromNode(child);
@@ -1371,7 +1883,10 @@ public sealed class LayoutEngine
             }
         }
 
-        // Layout each line and position inline children that belong on that line
+        // Layout each line and position inline children that belong on that line.
+        // The line box is added to the child's LineBoxes once (not once per line it
+        // overlaps), so the renderer does not walk the same line box multiple times.
+        var addedLineBoxes = new HashSet<LineBox>();
         for (int lineIndex = 0; lineIndex < lines.Count; lineIndex++)
         {
             var line = lines[lineIndex];
@@ -1388,12 +1903,24 @@ public sealed class LayoutEngine
                     continue;
 
                 child.X = currentX;
-                child.Y = lineStartY;
                 child.Width = textWidth;
-                child.Height = line.Height;
 
-                if (lineBox is not null)
-                    child.LineBoxes.Add(lineBox);
+                if (child.HtmlNode?.Type == HtmlElementType.Image)
+                {
+                    // The image bottom sits on the line baseline and its top extends above it,
+                    // so the node top is the line top plus the baseline minus the image height.
+                    // No LineBoxes: the renderer draws the bitmap directly from the node.
+                    child.Y = lineStartY + line.Baseline - child.ImageHeight;
+                    child.Height = child.ImageHeight;
+                }
+                else
+                {
+                    child.Y = lineStartY;
+                    child.Height = line.Height;
+
+                    if (lineBox is not null && addedLineBoxes.Add(lineBox))
+                        child.LineBoxes.Add(lineBox);
+                }
 
                 currentX += textWidth;
             }

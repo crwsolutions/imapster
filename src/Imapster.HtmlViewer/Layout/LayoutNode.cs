@@ -1,4 +1,5 @@
 using Imapster.HtmlViewer.Parsing;
+using SkiaSharp;
 
 namespace Imapster.HtmlViewer.Layout;
 
@@ -181,6 +182,28 @@ public sealed class LayoutNode
     /// Gets or sets the image alt text.
     /// </summary>
     public string? Alt { get; set; }
+
+    /// <summary>
+    /// Gets or sets the width the image is laid out at (attribute, decoded aspect or placeholder default).
+    /// </summary>
+    public double ImageWidth { get; set; }
+
+    /// <summary>
+    /// Gets or sets the height the image is laid out at.
+    /// </summary>
+    public double ImageHeight { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the image is available to draw. When false, the renderer draws a
+    /// gray placeholder box with the alt text instead (remote or unknown sources, undecodable bytes).
+    /// </summary>
+    public bool ImageAvailable { get; set; }
+
+    /// <summary>
+    /// Gets or sets the decoded image bitmap, cached by the viewer that decoded it, or null when
+    /// the image is not available.
+    /// </summary>
+    public SKBitmap? ImageBitmap { get; set; }
 
     /// <summary>
     /// Gets or sets the list item index (for ordered lists).

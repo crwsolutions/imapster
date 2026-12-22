@@ -26,6 +26,10 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="Imapster.HtmlViewer.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="11.0.10" />
 		<PackageReference Include="ReverseMarkdown" Version="6.3.0" />
 		<PackageReference Include="SkiaSharp.Views.Maui.Controls" Version="4.156.1" />
