@@ -298,6 +298,26 @@ public sealed class HtmlParser
                     }
                     break;
 
+                case "border":
+                    ApplyBorderShorthand(style, propertyValue, allSides: true);
+                    break;
+
+                case "border-top":
+                    ApplyBorderShorthand(style, propertyValue, allSides: false, top: true);
+                    break;
+
+                case "border-right":
+                    ApplyBorderShorthand(style, propertyValue, allSides: false, right: true);
+                    break;
+
+                case "border-bottom":
+                    ApplyBorderShorthand(style, propertyValue, allSides: false, bottom: true);
+                    break;
+
+                case "border-left":
+                    ApplyBorderShorthand(style, propertyValue, allSides: false, left: true);
+                    break;
+
                 case "border-top-width":
                     style.BorderTopWidthSet = true;
                     style.BorderTopWidth = propertyValue.ParseLength();
@@ -340,6 +360,15 @@ public sealed class HtmlParser
 
                 case "position":
                     style.Position = propertyValue;
+                    break;
+
+                case "float":
+                    style.Float = propertyValue.ToLowerInvariant() switch
+                    {
+                        "left" => CssFloat.Left,
+                        "right" => CssFloat.Right,
+                        _ => CssFloat.None
+                    };
                     break;
 
                 case "list-style-type":
@@ -401,6 +430,91 @@ public sealed class HtmlParser
             style.MarginRightSet = true; style.MarginRight = right.ParseLength();
             style.MarginBottomSet = true; style.MarginBottom = bottom.ParseLength();
             style.MarginLeftSet = true; style.MarginLeft = left.ParseLength();
+        }
+    }
+
+    /// <summary>
+    /// Applies the CSS border shorthand (<c>border: 1px solid #ccc</c>, <c>border-top: ...</c>)
+    /// in free token order: a token starting with a digit sets the width, a color token sets
+    /// the color, border-style keywords (solid, dashed, ...) are accepted, and 'none' zeroes
+    /// the width. Marketing emails draw their section rules with
+    /// <c>border-top/bottom: 1px solid #C6C6C6</c>, which the longhands alone never see.
+    /// </summary>
+    private static void ApplyBorderShorthand(HtmlStyle style, string value, bool allSides, bool top = false, bool right = false, bool bottom = false, bool left = false)
+    {
+        var tokens = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (tokens.Length == 0)
+            return;
+
+        var width = 0.0;
+        string? color = null;
+        var sawWidth = false;
+
+        foreach (var token in tokens)
+        {
+            if (token.Equals("none", StringComparison.OrdinalIgnoreCase) ||
+                token.Equals("hidden", StringComparison.OrdinalIgnoreCase))
+            {
+                sawWidth = true;
+                width = 0;
+            }
+            else if (token is "solid" or "dashed" or "dotted" or "double" or "groove" or "ridge" or "inset" or "outset")
+            {
+                // Border-style keyword: the border is visible; the width comes from a width
+                // token (emails always spell one out).
+            }
+            else if (token.Length > 0 && (char.IsDigit(token[0]) || token[0] == '.'))
+            {
+                sawWidth = true;
+                width = token.ParseLength();
+            }
+            else
+            {
+                color = token.ConvertColorToHex() ?? color;
+            }
+        }
+
+        if (!sawWidth)
+            return;
+
+        void SetAll()
+        {
+            style.BorderTopWidthSet = true; style.BorderTopWidth = width;
+            style.BorderRightWidthSet = true; style.BorderRightWidth = width;
+            style.BorderBottomWidthSet = true; style.BorderBottomWidth = width;
+            style.BorderLeftWidthSet = true; style.BorderLeftWidth = width;
+            if (color is not null)
+            {
+                style.BorderTopColor = color; style.BorderRightColor = color;
+                style.BorderBottomColor = color; style.BorderLeftColor = color;
+            }
+        }
+
+        if (allSides)
+        {
+            SetAll();
+            return;
+        }
+
+        if (top)
+        {
+            style.BorderTopWidthSet = true; style.BorderTopWidth = width;
+            if (color is not null) style.BorderTopColor = color;
+        }
+        if (right)
+        {
+            style.BorderRightWidthSet = true; style.BorderRightWidth = width;
+            if (color is not null) style.BorderRightColor = color;
+        }
+        if (bottom)
+        {
+            style.BorderBottomWidthSet = true; style.BorderBottomWidth = width;
+            if (color is not null) style.BorderBottomColor = color;
+        }
+        if (left)
+        {
+            style.BorderLeftWidthSet = true; style.BorderLeftWidth = width;
+            if (color is not null) style.BorderLeftColor = color;
         }
     }
 

@@ -590,7 +590,8 @@ public sealed class LayoutEngine
             BorderTopColor = mergedStyle.BorderTopColor,
             BorderBottomColor = mergedStyle.BorderBottomColor,
             Width = mergedStyle.WidthSet ? mergedStyle.Width : 0,
-            WidthSet = mergedStyle.WidthSet
+            WidthSet = mergedStyle.WidthSet,
+            Float = mergedStyle.Float
         };
 
         // When the CSS width is not set, fall back to the legacy HTML width attribute,
@@ -631,10 +632,86 @@ public sealed class LayoutEngine
             layoutNode.Children.Add(childLayoutNode);
         }
 
+        // A floated block shrinks to its content width (like browsers do), so an email CTA
+        // table with style="float:left" renders as a compact button instead of filling the
+        // container. An explicit width still wins.
+        if (layoutNode.LayoutType == LayoutType.Block &&
+            layoutNode.Float != Parsing.CssFloat.None &&
+            !layoutNode.WidthSet)
+        {
+            ShrinkFloatToFit(layoutNode);
+        }
+
         // Layout the node (see ReLayout for the width-guarded layout pass)
         ReLayout(layoutNode, availableWidth);
 
         return layoutNode;
+    }
+
+    /// <summary>
+    /// Shrinks a floated block to its intrinsic (preferred) width: the widest block child or
+    /// inline run plus the node's horizontal padding and borders. The children were already
+    /// converted at the full container width; the layout pass that follows re-lays them out
+    /// at the shrunken width (percentage and 100% widths resolve against it there).
+    /// </summary>
+    private void ShrinkFloatToFit(LayoutNode node)
+    {
+        var preferred = 0.0;
+        foreach (var child in node.Children)
+            preferred = Math.Max(preferred, MeasurePreferredWidth(child));
+
+        var boxExtras = node.PaddingLeft + node.PaddingRight + node.BorderLeftWidth + node.BorderRightWidth;
+        var shrunkWidth = Math.Min(preferred + boxExtras, node.Width);
+        if (shrunkWidth >= node.Width)
+            return;
+
+        node.Width = shrunkWidth;
+        node.WidthSet = true;
+    }
+
+    /// <summary>
+    /// Measures a laid-out node's intrinsic width: table rows sum their cells' preferred
+    /// widths (cells sit side by side), other block children contribute the widest one,
+    /// and inline content is measured as one run. Used to shrink-to-fit floated blocks
+    /// (see <see cref="ShrinkFloatToFit"/>).
+    /// </summary>
+    private double MeasurePreferredWidth(LayoutNode node)
+    {
+        var blockChildWidth = 0.0;
+        var inlineWidth = 0.0;
+
+        foreach (var child in node.Children)
+        {
+            switch (child)
+            {
+                case { HtmlNode: { Type: HtmlElementType.TableRow } }:
+                    // Row cells sit side by side: the row is as wide as the sum of its cells.
+                    inlineWidth += child.Children
+                        .Where(c => c.LayoutType == LayoutType.Block)
+                        .Sum(MeasurePreferredWidth);
+                    break;
+
+                case { LayoutType: LayoutType.Block }:
+                    blockChildWidth = Math.Max(blockChildWidth, MeasurePreferredWidth(child));
+                    break;
+
+                case { HtmlNode: { Type: HtmlElementType.Image } }:
+                    inlineWidth += child.ImageWidth;
+                    break;
+
+                case { LayoutType: LayoutType.Inline }:
+                    inlineWidth += MeasureText(CollectTextFromNode(child), child);
+                    break;
+
+                case { HtmlNode: { Type: HtmlElementType.Text } }:
+                    inlineWidth += MeasureText(GetDisplayText(child), node);
+                    break;
+            }
+        }
+
+        var contentWidth = Math.Max(blockChildWidth, inlineWidth);
+        var boxExtras = node.PaddingLeft + node.PaddingRight + node.BorderLeftWidth + node.BorderRightWidth;
+        return contentWidth + boxExtras;
     }
 
     /// <summary>
@@ -786,8 +863,13 @@ public sealed class LayoutEngine
         // content placed after a block (e.g. the closing text after the last paragraph of a
         // legacy <font>-wrapped email) is positioned below that block instead of at the
         // top of the container.
+        // Children sit inside the node's border and padding: the renderer draws block
+        // children relative to the border-box origin, so the layout bakes the top-left inset
+        // into their X/Y (padding previously shrank the content width without moving it).
+        var insetX = node.BorderLeftWidth + node.PaddingLeft;
+        var insetY = node.BorderTopWidth + node.PaddingTop;
         var totalHeight = 0.0;
-        var currentY = 0.0;
+        var currentY = insetY;
         var inlineRun = new List<LayoutNode>();
 
         void FinishInlineRun(double y)
@@ -804,12 +886,20 @@ public sealed class LayoutEngine
                 // line height/baseline) are built from the source node of each character.
                 var lines = BreakTextIntoLines(inlineContent.CombinedText, node, innerWidth, inlineRun);
 
+                // Apply the block's text alignment (td align="center", text-align: center, ...):
+                // the renderer draws each line at its X, so centered content (text and images
+                // alike) renders centered instead of at the line start.
+                ApplyTextAlignment(lines, node, innerWidth);
+
                 // Distribute inline elements across lines based on text positions
                 LayoutInlineChildrenOnLines(inlineRun, lines, node);
 
-                // Render the run's lines at its document position
+                // Render the run's lines at its document position. Unlike block children
+                // (drawn relative to the border-box origin), the renderer draws this node's
+                // inline lines relative to the content origin, which already includes the
+                // padding and border - so the inset is taken back out here.
                 foreach (var line in lines)
-                    line.Y += y;
+                    line.Y += y - insetY;
 
                 node.LineBoxes.AddRange(lines);
 
@@ -840,8 +930,8 @@ public sealed class LayoutEngine
                 LayoutBlockNode(child, innerWidth);
             }
 
-            // Position the child element
-            child.X = CalculateBlockChildXPosition(node, child, contentWidth);
+            // Position the child element (inside the node's border and padding)
+            child.X = insetX + CalculateBlockChildXPosition(node, child, contentWidth);
             child.Y = currentY + child.MarginTop;
             currentY += child.Height + child.MarginTop + child.MarginBottom;
             totalHeight += child.Height + child.MarginTop + child.MarginBottom;
@@ -851,9 +941,10 @@ public sealed class LayoutEngine
         FinishInlineRun(currentY);
 
         node.ContentHeight = totalHeight;
-        // Height is the border-box: content plus padding, so that borders and the
-        // background are drawn around the full box (e.g. table cells).
-        node.Height = totalHeight + node.PaddingTop + node.PaddingBottom;
+        // Height is the border-box: content plus the top inset (border + padding) and the
+        // bottom padding and border, so that borders and the background are drawn around
+        // the full box (e.g. table cells).
+        node.Height = totalHeight + insetY + node.PaddingBottom + node.BorderBottomWidth;
         node.X = node.MarginLeft;
         node.Y = 0;
 
@@ -1461,6 +1552,14 @@ public sealed class LayoutEngine
     /// </summary>
     private double CalculateBlockChildXPosition(LayoutNode parent, LayoutNode child, double contentWidth)
     {
+        // A right float sits at the line's end edge. Left floats start at the line start
+        // (X = 0). Floats still stack vertically here: siblings do not flow beside them,
+        // which keeps the single-pass layout intact.
+        if (child.Float == Imapster.HtmlViewer.Parsing.CssFloat.Right && child.Width < contentWidth)
+        {
+            return contentWidth - child.Width;
+        }
+
         // If parent has text-align: center, center the block child
         if (parent.TextAlign == Imapster.HtmlViewer.Parsing.TextAlignment.Center && child.Width < contentWidth)
         {
@@ -1946,7 +2045,9 @@ public sealed class LayoutEngine
             var lineStartChar = line.StartCharIndex >= 0 ? line.StartCharIndex : 0;
             var lineEndChar = line.EndCharIndex >= 0 ? line.EndCharIndex : (lineStartChar + (line.Text?.Length ?? 0));
 
-            double currentX = 0;
+            // Inline content starts at the line's X so it stays aligned with the line's
+            // text alignment (a centered line centers its images too).
+            double currentX = line.X;
 
             foreach (var (rangeStart, rangeEnd, child, _, textWidth, lineBox) in childRanges)
             {

@@ -289,6 +289,12 @@ public sealed class LayoutNode
     public bool WidthSet { get; set; }
 
     /// <summary>
+    /// Gets or sets the CSS float of the node (float: left/right). A floated block shrinks
+    /// to its content width and sits at the start (left) or end (right) of the line.
+    /// </summary>
+    public CssFloat Float { get; set; }
+
+    /// <summary>
     /// Gets or sets the width this node was last laid out at, or NaN when it has not been
     /// laid out yet. A containing block that resolves the same width for the node skips the
     /// layout pass instead of laying out the whole subtree a second time.

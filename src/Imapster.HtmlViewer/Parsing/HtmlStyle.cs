@@ -64,6 +64,7 @@ public sealed class HtmlStyle
     // Display and positioning
     public string? Display { get; set; }
     public string? Position { get; set; }
+    public CssFloat Float { get; set; }
     public bool TopSet { get; set; }
     public double Top { get; set; }
     public bool RightSet { get; set; }
@@ -87,9 +88,11 @@ public sealed class HtmlStyle
     /// <summary>
     /// Merges this style with a parent style, with this style's values taking precedence.
     /// Only CSS-inheritable properties flow down from the parent: box-model properties
-    /// (margin, padding, border), dimensions (width, height) and positioning are never
-    /// inherited - cloning the parent let one cell's padding shrink every nested table
-    /// level and repeated a margin on every descendant.
+    /// (margin, padding, border), dimensions (width, height), positioning and the
+    /// background colour are never inherited - cloning the parent let one cell's padding
+    /// shrink every nested table level and repeated a margin on every descendant, and an
+    /// inherited background let nested tables paint white over their parent's borders
+    /// and over text overflowing a neighbouring cell.
     /// </summary>
     public HtmlStyle MergeWith(HtmlStyle? parent)
     {
@@ -104,7 +107,7 @@ public sealed class HtmlStyle
             result.FontStrikeThrough = parent.FontStrikeThrough;
             result.FontUnderline = parent.FontUnderline;
             if (parent.Color is not null) result.Color = parent.Color;
-            if (parent.BackgroundColor is not null) result.BackgroundColor = parent.BackgroundColor;
+            // background-color is not inherited: only an element's own style/bgcolor applies.
             if (parent.TextDecoration != TextDecoration.None) result.TextDecoration = parent.TextDecoration;
             result.TextAlign = parent.TextAlign;
             if (parent.TextTransform is not null) result.TextTransform = parent.TextTransform;
@@ -145,6 +148,8 @@ public sealed class HtmlStyle
         if (BorderLeftWidthSet) { result.BorderLeftWidthSet = true; result.BorderLeftWidth = BorderLeftWidth; result.BorderLeftColor = BorderLeftColor; }
         if (Display is not null) result.Display = Display;
         if (Position is not null) result.Position = Position;
+        // float is not an inherited property; only this style's own value applies.
+        result.Float = Float;
         if (TopSet) { result.TopSet = true; result.Top = Top; }
         if (RightSet) { result.RightSet = true; result.Right = Right; }
         if (BottomSet) { result.BottomSet = true; result.Bottom = Bottom; }
@@ -167,6 +172,16 @@ public enum TextAlignment
     Right,
     Center,
     Justify
+}
+
+/// <summary>
+/// CSS float options (the 'float' property).
+/// </summary>
+public enum CssFloat
+{
+    None,
+    Left,
+    Right
 }
 
 /// <summary>

@@ -57,6 +57,35 @@ public class ColorStylingTests
     }
 
     [Fact]
+    public void BackgroundColor_IsNotInherited_ByDescendants()
+    {
+        // Arrange: the email pattern of a bgcolor wrapper around plain inner tables.
+        // An inherited background made nested tables paint white over their parent's
+        // bottom border and over text overflowing a neighbouring cell.
+        var html = "<table bgcolor=\"#ffffff\"><tr><td><table><tr><td>Inner</td></tr></table></td></tr></table>";
+
+        // Act
+        var htmlRoot = _htmlParser.Parse(html);
+        var layoutRoot = _layoutEngine.Layout(htmlRoot, 800);
+
+        // Assert: only the element with its own bgcolor keeps a background.
+        var outer = layoutRoot.Children[0];
+        Assert.Equal("#ffffff", outer.BackgroundColor);
+        foreach (var node in Descendants(outer))
+            Assert.Null(node.BackgroundColor);
+    }
+
+    private static IEnumerable<LayoutNode> Descendants(LayoutNode node)
+    {
+        foreach (var child in node.Children)
+        {
+            yield return child;
+            foreach (var d in Descendants(child))
+                yield return d;
+        }
+    }
+
+    [Fact]
     public void HeadingTextColor_FromInlineStyle_IsParsed()
     {
         // Arrange
