@@ -131,7 +131,13 @@ public sealed class HtmlParser
             }
         }
 
-        if (node.Children.Count == 0 && !string.IsNullOrWhiteSpace(element.TextContent))
+        // Fallback for text that no direct child produced. Only when the element has no
+        // element children: an element whose only child was skipped (display:none, like the
+        // mobile-only CTA table) must not adopt the skipped subtree's text - its raw
+        // TextContent would leak the hidden content as a plain text link.
+        if (node.Children.Count == 0
+            && !element.ChildNodes.OfType<IHtmlElement>().Any()
+            && !string.IsNullOrWhiteSpace(element.TextContent))
         {
             var normalizedContent = NormalizeWhitespace(element.TextContent, isCurrentPreformatted);
             if (!string.IsNullOrEmpty(normalizedContent))
@@ -222,6 +228,12 @@ public sealed class HtmlParser
                     style.TextIndent = propertyValue.ParseLength();
                     break;
 
+                case "letter-spacing":
+                    // 'normal' and any unparseable value resolve to 0 through ParseLength.
+                    style.LetterSpacingSet = true;
+                    style.LetterSpacing = propertyValue.ParseLength();
+                    break;
+
                 case "margin-top":
                     style.MarginTopSet = true;
                     style.MarginTop = propertyValue.ParseLength();
@@ -240,6 +252,14 @@ public sealed class HtmlParser
                 case "margin-left":
                     style.MarginLeftSet = true;
                     style.MarginLeft = propertyValue.ParseLength();
+                    break;
+
+                case "padding":
+                    ApplyBoxShorthand(style, propertyValue, isPadding: true);
+                    break;
+
+                case "margin":
+                    ApplyBoxShorthand(style, propertyValue, isPadding: false);
                     break;
 
                 case "padding-top":
@@ -353,6 +373,38 @@ public sealed class HtmlParser
     }
 
     /// <summary>
+    /// Applies the CSS <c>padding</c>/<c>margin</c> shorthand (one to four values in
+    /// top/right/bottom/left order) to the style. Longhand properties written after the
+    /// shorthand in the same style attribute win, as they are parsed in order.
+    /// </summary>
+    private static void ApplyBoxShorthand(HtmlStyle style, string value, bool isPadding)
+    {
+        var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+            return;
+
+        var top = parts[0];
+        var right = parts.Length >= 2 ? parts[1] : top;
+        var bottom = parts.Length >= 3 ? parts[2] : top;
+        var left = parts.Length >= 4 ? parts[3] : right;
+
+        if (isPadding)
+        {
+            style.PaddingTopSet = true; style.PaddingTop = top.ParseLength();
+            style.PaddingRightSet = true; style.PaddingRight = right.ParseLength();
+            style.PaddingBottomSet = true; style.PaddingBottom = bottom.ParseLength();
+            style.PaddingLeftSet = true; style.PaddingLeft = left.ParseLength();
+        }
+        else
+        {
+            style.MarginTopSet = true; style.MarginTop = top.ParseLength();
+            style.MarginRightSet = true; style.MarginRight = right.ParseLength();
+            style.MarginBottomSet = true; style.MarginBottom = bottom.ParseLength();
+            style.MarginLeftSet = true; style.MarginLeft = left.ParseLength();
+        }
+    }
+
+    /// <summary>
     /// Removes the trailing '!important' modifier from a CSS property value.
     /// Email HTML frequently uses inline styles such as <c>width: 480px !important</c>;
     /// the length/color parsers only understand the plain value, so the modifier has to
@@ -416,6 +468,13 @@ public sealed class HtmlParser
 
     private void ParseDeprecatedAttributes(IHtmlElement element, HtmlStyle style)
     {
+        // Handle the deprecated 'bgcolor' attribute (table/tr/td): the background colour of
+        // marketing-email CTA buttons (<table bgcolor="#111111">). Only applies while no
+        // background-color was set via the style attribute.
+        var bgcolorAttr = element.GetAttribute("bgcolor");
+        if (!string.IsNullOrWhiteSpace(bgcolorAttr) && style.BackgroundColor is null)
+            style.BackgroundColor = bgcolorAttr.ConvertColorToHex();
+
         // Handle deprecated 'align' attribute on td, th, div, p, etc.
         // Only apply if text-align hasn't been explicitly set via style attribute
         var alignAttr = element.GetAttribute("align");

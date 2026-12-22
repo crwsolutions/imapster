@@ -21,6 +21,8 @@ public sealed class HtmlStyle
     public string? TextTransform { get; set; }
     public bool TextIndentSet { get; set; }
     public double TextIndent { get; set; }
+    public bool LetterSpacingSet { get; set; }
+    public double LetterSpacing { get; set; }
 
     // Box model properties
     public bool MarginTopSet { get; set; }
@@ -107,6 +109,7 @@ public sealed class HtmlStyle
             result.TextAlign = parent.TextAlign;
             if (parent.TextTransform is not null) result.TextTransform = parent.TextTransform;
             if (parent.TextIndentSet) { result.TextIndentSet = true; result.TextIndent = parent.TextIndent; }
+            if (parent.LetterSpacingSet) { result.LetterSpacingSet = true; result.LetterSpacing = parent.LetterSpacing; }
             if (parent.ListStyleType is not null) result.ListStyleType = parent.ListStyleType;
             if (parent.ListStylePositionSet) { result.ListStylePositionSet = true; result.ListStylePosition = parent.ListStylePosition; }
             if (parent.VerticalAlign != VerticalAlign.Baseline) result.VerticalAlign = parent.VerticalAlign;
@@ -125,6 +128,7 @@ public sealed class HtmlStyle
         if (TextAlign != TextAlignment.Left) result.TextAlign = TextAlign;
         if (TextTransform is not null) result.TextTransform = TextTransform;
         if (TextIndentSet) { result.TextIndentSet = true; result.TextIndent = TextIndent; }
+        if (LetterSpacingSet) { result.LetterSpacingSet = true; result.LetterSpacing = LetterSpacing; }
         if (MarginTopSet) { result.MarginTopSet = true; result.MarginTop = MarginTop; }
         if (MarginRightSet) { result.MarginRightSet = true; result.MarginRight = MarginRight; }
         if (MarginBottomSet) { result.MarginBottomSet = true; result.MarginBottom = MarginBottom; }

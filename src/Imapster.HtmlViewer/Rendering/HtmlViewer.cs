@@ -848,7 +848,7 @@ public partial class HtmlViewer : SKCanvasView
     /// X is advanced by the image width. With no object character this reduces to a plain
     /// <c>DrawText</c> plus its measured width.
     /// </summary>
-    internal static double DrawTextWithImages(SKCanvas canvas, SKFont font, LineBox line, Dictionary<int, LineBox.InlineStyleSpan>? imageMap, string text, double x, float baseline, SKPaint paint, int lineIndex)
+    internal static double DrawTextWithImages(SKCanvas canvas, SKFont font, LineBox line, Dictionary<int, LineBox.InlineStyleSpan>? imageMap, string text, double x, float baseline, SKPaint paint, int lineIndex, double letterSpacing = 0)
     {
         var cursor = x;
         var i = 0;
@@ -874,8 +874,15 @@ public partial class HtmlViewer : SKCanvasView
                     i++;
 
                 var run = text.Substring(runStart, i - runStart);
-                canvas.DrawText(run, (float)cursor, baseline, SKTextAlign.Left, font, paint);
-                cursor += font.MeasureText(run);
+                if (letterSpacing != 0)
+                {
+                    cursor += DrawTextSpaced(canvas, font, run, cursor, baseline, paint, letterSpacing);
+                }
+                else
+                {
+                    canvas.DrawText(run, (float)cursor, baseline, SKTextAlign.Left, font, paint);
+                    cursor += font.MeasureText(run);
+                }
             }
         }
 
@@ -883,13 +890,53 @@ public partial class HtmlViewer : SKCanvasView
     }
 
     /// <summary>
+    /// Measures text with CSS letter-spacing applied: every glyph advances by its own width
+    /// plus the extra tracking after each glyph but the last. SkiaSharp exposes no
+    /// letter-spacing on <see cref="SKFont"/>, so measurement and drawing both go through
+    /// per-glyph advances (<see cref="DrawTextSpaced"/>) to keep layout widths and the
+    /// drawn text identical.
+    /// </summary>
+    internal static double MeasureTextSpaced(SKFont font, ReadOnlySpan<char> text, double letterSpacing)
+    {
+        if (letterSpacing == 0)
+            return font.MeasureText(text);
+
+        var width = 0.0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            width += font.MeasureText(text.Slice(i, 1));
+            if (i < text.Length - 1)
+                width += letterSpacing;
+        }
+        return width;
+    }
+
+    /// <summary>
+    /// Draws text glyph by glyph with CSS letter-spacing and returns the drawn width; the
+    /// advance matches <see cref="MeasureTextSpaced"/> exactly.
+    /// </summary>
+    internal static double DrawTextSpaced(SKCanvas canvas, SKFont font, string text, double x, float baseline, SKPaint paint, double letterSpacing)
+    {
+        var cursor = x;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var glyph = text.Substring(i, 1);
+            canvas.DrawText(glyph, (float)cursor, baseline, SKTextAlign.Left, font, paint);
+            cursor += font.MeasureText(glyph);
+            if (i < text.Length - 1)
+                cursor += letterSpacing;
+        }
+        return cursor - x;
+    }
+
+    /// <summary>
     /// Measures a text run that may contain image object characters, substituting the image
     /// width for each object character it stands for (see <see cref="DrawTextWithImages"/>).
     /// </summary>
-    internal static double MeasureTextWithImages(string text, SKFont font, LineBox line, Dictionary<int, LineBox.InlineStyleSpan> imageMap, int lineIndex)
+    internal static double MeasureTextWithImages(string text, SKFont font, LineBox line, Dictionary<int, LineBox.InlineStyleSpan> imageMap, int lineIndex, double letterSpacing = 0)
     {
         if (text.IndexOf('\uFFFC') < 0)
-            return font.MeasureText(text);
+            return MeasureTextSpaced(font, text, letterSpacing);
 
         // The image map is keyed by absolute position in the line text (the run starts at
         // lineIndex), so look it up with the line-relative index; an index relative to
@@ -909,7 +956,7 @@ public partial class HtmlViewer : SKCanvasView
                 var runStart = i;
                 while (i < text.Length && (text[i] != '\uFFFC' || !imageMap.ContainsKey(lineIndex + i)))
                     i++;
-                width += font.MeasureText(text.Substring(runStart, i - runStart));
+                width += MeasureTextSpaced(font, text.AsSpan(runStart, i - runStart), letterSpacing);
             }
         }
 
@@ -1030,8 +1077,17 @@ public partial class HtmlViewer : SKCanvasView
     /// </summary>
     private double DrawSpan(SKCanvas canvas, SKFont font, string text, double x, float baseline, LayoutNode sourceNode, SKPaint paint, bool isLink)
     {
-        canvas.DrawText(text, (float)x, baseline, SKTextAlign.Left, font, paint);
-        var width = font.MeasureText(text);
+        var letterSpacing = sourceNode.LetterSpacing;
+        double width;
+        if (letterSpacing != 0)
+        {
+            width = DrawTextSpaced(canvas, font, text, x, baseline, paint, letterSpacing);
+        }
+        else
+        {
+            canvas.DrawText(text, (float)x, baseline, SKTextAlign.Left, font, paint);
+            width = font.MeasureText(text);
+        }
 
         if (sourceNode.TextDecoration != TextDecoration.None)
         {
@@ -1041,11 +1097,12 @@ public partial class HtmlViewer : SKCanvasView
             canvas.DrawLine((float)x, decorationY, (float)(x + width), decorationY, paint.Color);
         }
 
-        // Add underline for links if no text decoration
+        // Add underline for links if no text decoration (drawn in the text colour, so a
+        // styled link keeps a consistent colour with its underline).
         if (isLink && sourceNode.TextDecoration == TextDecoration.None)
         {
             var underlineY = baseline + (float)(sourceNode.FontSize * 0.1);
-            canvas.DrawLine((float)x, underlineY, (float)(x + width), underlineY, _renderContext.LinkColor.ParseColorString());
+            canvas.DrawLine((float)x, underlineY, (float)(x + width), underlineY, paint.Color);
         }
 
         return width;
@@ -1110,7 +1167,7 @@ public partial class HtmlViewer : SKCanvasView
                             IsAntialias = true,
                             Color = node.TextColor?.ParseColorString() ?? _renderContext.TextColor.ParseColorString()
                         };
-                        currentX = DrawTextWithImages(canvas, font, line, lineImageMap, gapText, currentX, (float)(y + line.Baseline), gapPaint, textIndex);
+                        currentX = DrawTextWithImages(canvas, font, line, lineImageMap, gapText, currentX, (float)(y + line.Baseline), gapPaint, textIndex, node.LetterSpacing);
                         textIndex = span.StartIndex;
                     }
 
@@ -1125,9 +1182,11 @@ public partial class HtmlViewer : SKCanvasView
                         Color = sourceNode.TextColor?.ParseColorString() ?? _renderContext.TextColor.ParseColorString()
                     };
 
-                    // Apply link color if source node has href
+                    // Apply link color if the source node has href: the text colour wins when
+                    // one is set (own or inherited, e.g. white CTA text on a dark button);
+                    // the link colour is only the fallback for uncoloured text.
                     var isSpanLink = sourceNode.Href is not null && _renderContext.IsLinksEnabled;
-                    if (isSpanLink)
+                    if (isSpanLink && sourceNode.TextColor is null)
                         paint.Color = _renderContext.LinkColor.ParseColorString();
 
                     // Reuse the line font when the span's source is the node itself to
@@ -1140,7 +1199,7 @@ public partial class HtmlViewer : SKCanvasView
                         // the text runs with the span styling, then each image at its
                         // position, and advance X by the image width. No text decorations
                         // are drawn on the object character itself.
-                        currentX = DrawTextWithImages(canvas, ReferenceEquals(sourceNode, node) ? font : CreateNodeFont(sourceNode), line, lineImageMap, spanText, currentX, spanBaseline, paint, span.StartIndex);
+                        currentX = DrawTextWithImages(canvas, ReferenceEquals(sourceNode, node) ? font : CreateNodeFont(sourceNode), line, lineImageMap, spanText, currentX, spanBaseline, paint, span.StartIndex, sourceNode.LetterSpacing);
                     }
                     else if (ReferenceEquals(sourceNode, node))
                     {
@@ -1164,7 +1223,7 @@ public partial class HtmlViewer : SKCanvasView
                         IsAntialias = true,
                         Color = node.TextColor?.ParseColorString() ?? _renderContext.TextColor.ParseColorString()
                     };
-                    currentX = DrawTextWithImages(canvas, font, line, lineImageMap, remainingText, currentX, (float)(y + line.Baseline), remainingPaint, textIndex);
+                    currentX = DrawTextWithImages(canvas, font, line, lineImageMap, remainingText, currentX, (float)(y + line.Baseline), remainingPaint, textIndex, node.LetterSpacing);
                 }
             }
             else
@@ -1178,10 +1237,17 @@ public partial class HtmlViewer : SKCanvasView
                     Color = node.TextColor?.ParseColorString() ?? _renderContext.TextColor.ParseColorString()
                 };
 
-                if (isLinkNode && _renderContext.IsLinksEnabled)
+                if (isLinkNode && _renderContext.IsLinksEnabled && node.TextColor is null)
                     paint.Color = _renderContext.LinkColor.ParseColorString();
 
-                canvas.DrawText(line.Text, (float)x, (float)(y + line.Baseline), SKTextAlign.Left, font, paint);
+                if (node.LetterSpacing != 0)
+                {
+                    DrawTextSpaced(canvas, font, line.Text, x, (float)(y + line.Baseline), paint, node.LetterSpacing);
+                }
+                else
+                {
+                    canvas.DrawText(line.Text, (float)x, (float)(y + line.Baseline), SKTextAlign.Left, font, paint);
+                }
 
                 if (node.TextDecoration != TextDecoration.None)
                 {
@@ -1198,7 +1264,7 @@ public partial class HtmlViewer : SKCanvasView
                 if (isLinkNode && _renderContext.IsLinksEnabled && node.TextDecoration == TextDecoration.None)
                 {
                     var underlineY = (float)(y + line.Baseline + node.FontSize * 0.1);
-                    canvas.DrawLine((float)x, underlineY, (float)(x + line.Width), underlineY, _renderContext.LinkColor.ParseColorString());
+                    canvas.DrawLine((float)x, underlineY, (float)(x + line.Width), underlineY, paint.Color);
                 }
             }
 
@@ -1220,8 +1286,8 @@ public partial class HtmlViewer : SKCanvasView
                         // A selection that includes an image object character is measured
                         // with the image width, so the highlight box fits the image.
                         var selectionWidth = BuildLineImageMap(line) is { } selectionImageMap
-                            ? MeasureTextWithImages(selectionText, font, line, selectionImageMap, selectStart - lineStart)
-                            : font.MeasureText(selectionText);
+                            ? MeasureTextWithImages(selectionText, font, line, selectionImageMap, selectStart - lineStart, node.LetterSpacing)
+                            : MeasureTextSpaced(font, selectionText, node.LetterSpacing);
                         var selectionY = y - (float)(node.FontSize * 0.25f);
 
                         using var selectionPaint = new SKPaint
@@ -1231,7 +1297,14 @@ public partial class HtmlViewer : SKCanvasView
                         };
 
                         canvas.DrawRect((float)x, (float)selectionY, (float)selectionWidth, (float)(node.FontSize * 1.25f), _renderContext.SelectionColor.ParseColorString());
-                        canvas.DrawText(selectionText, (float)x, (float)(y + line.Baseline), SKTextAlign.Left, font, selectionPaint);
+                        if (node.LetterSpacing != 0)
+                        {
+                            DrawTextSpaced(canvas, font, selectionText, x, (float)(y + line.Baseline), selectionPaint, node.LetterSpacing);
+                        }
+                        else
+                        {
+                            canvas.DrawText(selectionText, (float)x, (float)(y + line.Baseline), SKTextAlign.Left, font, selectionPaint);
+                        }
                     }
                 }
             }

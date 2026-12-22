@@ -139,6 +139,12 @@ public sealed class LayoutNode
     public string? TextColor { get; set; }
 
     /// <summary>
+    /// Gets or sets the text-transform value ("uppercase", "lowercase", "capitalize"), or null
+    /// when no transform is set. Applied to the text when line content is collected.
+    /// </summary>
+    public string? TextTransform { get; set; }
+
+    /// <summary>
     /// Gets or sets the font family.
     /// </summary>
     public string? FontFamily { get; set; }
@@ -234,6 +240,13 @@ public sealed class LayoutNode
     /// Gets or sets whether text indent is set.
     /// </summary>
     public bool TextIndentSet { get; set; }
+
+    /// <summary>
+    /// Gets or sets the CSS letter-spacing in pixels: the extra tracking inserted between
+    /// glyphs. Zero when unset; inherited like other text properties. Applied through
+    /// per-glyph advances when measuring and drawing text.
+    /// </summary>
+    public double LetterSpacing { get; set; }
 
     /// <summary>
     /// Gets or sets the child nodes.

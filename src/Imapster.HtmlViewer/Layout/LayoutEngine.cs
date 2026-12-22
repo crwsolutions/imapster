@@ -539,11 +539,23 @@ public sealed class LayoutEngine
         var style = htmlNode.Style ?? new HtmlStyle();
         var mergedStyle = style.MergeWith(parentStyle);
 
+        // Blockification of the marketing-email CTA pattern: an inline element that wraps a
+        // block-level element (<a><table>...</table></a>) is laid out as a block, so the wrapped
+        // table joins the containing flow and contributes its height. Left inline, the table is
+        // laid out detached (no position, no height) and never rendered.
+        var layoutType = GetLayoutType(htmlNode.Type);
+        if (layoutType == LayoutType.Inline &&
+            htmlNode.Children.Any(c => GetLayoutType(c.Type) == LayoutType.Block))
+        {
+            layoutType = LayoutType.Block;
+        }
+
         var layoutNode = new LayoutNode
         {
             HtmlNode = htmlNode,
-            LayoutType = GetLayoutType(htmlNode.Type),
+            LayoutType = layoutType,
             TextColor = mergedStyle.Color,
+            TextTransform = mergedStyle.TextTransform,
             BackgroundColor = mergedStyle.BackgroundColor,
             FontFamily = mergedStyle.FontFamily ?? _defaultFontFamily,
             FontSize = mergedStyle.FontSize > 0 ? mergedStyle.FontSize : _defaultFontSize,
@@ -554,6 +566,7 @@ public sealed class LayoutEngine
             VerticalAlign = mergedStyle.VerticalAlign,
             TextIndentSet = mergedStyle.TextIndentSet,
             TextIndent = mergedStyle.TextIndent,
+            LetterSpacing = mergedStyle.LetterSpacing,
             Href = htmlNode.Href,
             Src = htmlNode.Src,
             Alt = htmlNode.Alt,
@@ -848,6 +861,44 @@ public sealed class LayoutEngine
     }
 
     /// <summary>
+    /// Gets the display text of a text-bearing node with its text-transform applied
+    /// (uppercase / lowercase / capitalize); the raw text when no transform is set.
+    /// Layout measures this text and the renderer draws the line text built from it, so both
+    /// stay aligned.
+    /// </summary>
+    private static string GetDisplayText(LayoutNode node)
+    {
+        var raw = node.HtmlNode?.TextContent ?? string.Empty;
+
+        return node.TextTransform?.ToLowerInvariant() switch
+        {
+            "uppercase" => raw.ToUpperInvariant(),
+            "lowercase" => raw.ToLowerInvariant(),
+            "capitalize" => Capitalize(raw),
+            _ => raw
+        };
+    }
+
+    private static string Capitalize(string text)
+    {
+        var chars = text.ToCharArray();
+        var atStart = true;
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (char.IsWhiteSpace(chars[i]))
+            {
+                atStart = true;
+            }
+            else if (atStart)
+            {
+                chars[i] = char.ToUpperInvariant(chars[i]);
+                atStart = false;
+            }
+        }
+        return new string(chars);
+    }
+
+    /// <summary>
     /// Recursively collects text content from a node.
     /// </summary>
     private string CollectTextFromNode(LayoutNode node)
@@ -858,7 +909,7 @@ public sealed class LayoutEngine
         {
             if (child.HtmlNode?.Type == HtmlElementType.Text)
             {
-                textBuilder.Append(child.HtmlNode.TextContent ?? string.Empty);
+                textBuilder.Append(GetDisplayText(child));
             }
             else if (child.HtmlNode?.Type == HtmlElementType.LineBreak)
             {
@@ -1027,7 +1078,7 @@ public sealed class LayoutEngine
     /// </summary>
     private void LayoutTextNode(LayoutNode node, double availableWidth)
     {
-        var text = node.HtmlNode?.TextContent ?? string.Empty;
+        var text = GetDisplayText(node);
 
         // Don't trim text - preserve original content for rendering
         // Treat &nbsp; (non-breaking space, U+00A0) as non-empty text
@@ -1105,7 +1156,7 @@ public sealed class LayoutEngine
         {
             if (child.HtmlNode?.Type == HtmlElementType.Text)
             {
-                var text = child.HtmlNode.TextContent ?? string.Empty;
+                var text = GetDisplayText(child);
                 var textWidth = MeasureText(text, child);
 
                 // Check if text fits on current line
@@ -1347,7 +1398,7 @@ public sealed class LayoutEngine
             node.FontBold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
             node.FontItalic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright);
         using var font = new SKFont(typeface) { Size = (float)node.FontSize };
-        return font.MeasureText(text);
+        return Rendering.HtmlViewer.MeasureTextSpaced(font, text, node.LetterSpacing);
     }
 
     private double MeasureText(ReadOnlySpan<char> text, LayoutNode node)
@@ -1362,7 +1413,7 @@ public sealed class LayoutEngine
             Size = (float)node.FontSize
         };
 
-        return font.MeasureText(text);
+        return Rendering.HtmlViewer.MeasureTextSpaced(font, text, node.LetterSpacing);
     }
 
     /// <summary>
@@ -1434,7 +1485,7 @@ public sealed class LayoutEngine
         {
             if (child.HtmlNode?.Type == HtmlElementType.Text)
             {
-                var text = child.HtmlNode.TextContent ?? string.Empty;
+                var text = GetDisplayText(child);
                 textBuilder.Append(text);
                 charIndex += text.Length;
             }
@@ -1486,7 +1537,7 @@ public sealed class LayoutEngine
 
         if (child.HtmlNode?.Type == HtmlElementType.Text)
         {
-            var text = child.HtmlNode.TextContent ?? string.Empty;
+            var text = GetDisplayText(child);
             for (var i = 0; i < text.Length; i++)
                 map.Add(source);
         }
@@ -1833,7 +1884,7 @@ public sealed class LayoutEngine
         {
             if (child.HtmlNode?.Type == HtmlElementType.Text)
             {
-                var text = child.HtmlNode.TextContent ?? string.Empty;
+                var text = GetDisplayText(child);
                 // Text children are rendered through the parent's line boxes (their layout
                 // type is None, so the renderer never reads their LineBoxes); only their
                 // text and width are needed for placement.
