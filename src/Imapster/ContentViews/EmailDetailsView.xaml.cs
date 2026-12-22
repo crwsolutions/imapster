@@ -24,6 +24,10 @@ public partial class EmailDetailsView : ContentView
 
         view.UpdateVisibility();
 
+        // A new selection starts at the top, even if the previous email was scrolled down.
+        view.HtmlContentGrid.ScrollToAsync(0, 0, false);
+        view.RawContentScroll.ScrollToAsync(0, 0, false);
+
         if (newValue is EmailViewModel newEmail)
         {
             LoadTrace.Log($"open email: '{newEmail.Subject}' (id {newEmail.Id}, body {newEmail.Body?.Length:N0} chars)");
