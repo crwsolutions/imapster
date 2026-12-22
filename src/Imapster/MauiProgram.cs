@@ -40,8 +40,8 @@ namespace Imapster
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
             //var endpoint = "http://localhost:11434/";
-            var endpoint = "http://localhost:8080/";
-            var modelId = "hf.co/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q5_K_XL";
+            var endpoint = "http://localhost:8080/v1/";
+            var modelId = "dummy";
 
             var builder = MauiApp.CreateBuilder();
             builder
