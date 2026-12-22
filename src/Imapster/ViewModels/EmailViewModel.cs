@@ -141,6 +141,18 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
     public partial string To { get; set; } = default!;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCc))]
+    public partial string? Cc { get; set; }
+
+    public bool HasCc => !string.IsNullOrWhiteSpace(Cc);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBcc))]
+    public partial string? Bcc { get; set; }
+
+    public bool HasBcc => !string.IsNullOrWhiteSpace(Bcc);
+
+    [ObservableProperty]
     public partial DateTime Date { get; set; } = default!;
 
     [ObservableProperty]
@@ -226,6 +238,8 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
             Id = id.Id,
             From = message.From.ToString(),
             To = message.To.ToString(),
+            Cc = message.Cc.ToString(),
+            Bcc = message.Bcc.ToString(),
             Date = message.Date.DateTime,
             Subject = message.Subject ?? "-",
             Body = message.HtmlBody?.Trim() ?? message.TextBody?.Trim() ?? "",
@@ -242,6 +256,8 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
         nameof(FromDisplay) => FromDisplay,
         nameof(From) => From,
         nameof(To) => To,
+        nameof(Cc) => Cc,
+        nameof(Bcc) => Bcc,
         nameof(AiDelete) => AiDelete,
         nameof(Id) => Id,
         nameof(Date) => Date,
@@ -444,7 +460,13 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
     [RelayCommand]
     private async Task CopyAddressAsync(string address)
     {
-        var text = address == "To" ? To : From;
+        var text = address switch
+        {
+            "To" => To,
+            "Cc" => Cc,
+            "Bcc" => Bcc,
+            _ => From,
+        };
         if (string.IsNullOrWhiteSpace(text))
         {
             return;
@@ -488,6 +510,7 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
             }
 
             var message = await _imapSyncService.GetMessageAsync(AccountId, FolderId, Id);
+            LoadTrace.Log($"re-fetch uid {Id}: To='{message.To}' Cc='{message.Cc}' Bcc='{message.Bcc}'");
 
             var newEmail = FromMessage(
                 message,
@@ -499,6 +522,8 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
 
             From = newEmail.From;
             To = newEmail.To;
+            Cc = newEmail.Cc;
+            Bcc = newEmail.Bcc;
             Date = newEmail.Date;
             Subject = newEmail.Subject;
             Body = newEmail.Body;

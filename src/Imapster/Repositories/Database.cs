@@ -41,6 +41,26 @@ internal static class Database
             alterCmd.ExecuteNonQuery();
             Debug.WriteLine("Migration: Added AttachmentArchivePath column to Accounts table");
         }
+
+        // Add CcAddress/BccAddress columns to the Emails table if missing
+        foreach (var (column, definition) in new[]
+        {
+            ("CcAddress", "NVARCHAR(255) NULL"),
+            ("BccAddress", "NVARCHAR(255) NULL"),
+        })
+        {
+            var emailCheck = new SqliteCommand(
+                $"SELECT name FROM pragma_table_info('Emails') WHERE name='{column}'",
+                connection);
+            if ((emailCheck.ExecuteScalar() as string) is null)
+            {
+                using var alterEmail = new SqliteCommand(
+                    $"ALTER TABLE Emails ADD COLUMN {column} {definition}",
+                    connection);
+                alterEmail.ExecuteNonQuery();
+                Debug.WriteLine($"Migration: Added {column} column to Emails table");
+            }
+        }
     }
 
     private static void CreateDatabase()
@@ -87,6 +107,8 @@ internal static class Database
             Id INTEGER NOT NULL,
             FromAddress NVARCHAR(255) NOT NULL,
             ToAddress NVARCHAR(255) NOT NULL,
+            CcAddress NVARCHAR(255) NULL,
+            BccAddress NVARCHAR(255) NULL,
             Date DATETIME NOT NULL,
             Subject NVARCHAR(255) NOT NULL,
             Body TEXT NOT NULL,
