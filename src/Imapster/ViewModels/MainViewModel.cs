@@ -21,6 +21,7 @@ public partial class MainViewModel : BaseViewModel
     private readonly IPromptRepository _promptRepository;
     private readonly IPopupService _popupService;
     private readonly IFolderPicker _folderPicker;
+    private readonly IEmailImageService _emailImageService;
 
     [ObservableProperty]
     public partial string StatusText { get; set; } = "Not connected";
@@ -85,7 +86,8 @@ public partial class MainViewModel : BaseViewModel
                           EmailAiService emailAiService,
                           IPromptRepository promptRepository,
                           IPopupService popupService,
-                          IFolderPicker folderPicker)
+                          IFolderPicker folderPicker,
+                          IEmailImageService emailImageService)
     {
         _imapSyncService = imapSyncService;
         _folderRepository = folderRepository;
@@ -95,6 +97,7 @@ public partial class MainViewModel : BaseViewModel
         _promptRepository = promptRepository;
         _popupService = popupService;
         _folderPicker = folderPicker;
+        _emailImageService = emailImageService;
 
         Title = "IMAP Client";
     }
@@ -333,7 +336,8 @@ public partial class MainViewModel : BaseViewModel
 
             // Recompute archive state for the currently displayed email,
             // since the SelectedEmail instance does not change on connect.
-            SelectedEmail?.UpdateCanArchive();
+            if (SelectedEmail is { } email)
+                await email.UpdateCanArchiveAsync();
         }
         catch (Exception ex)
         {
@@ -349,11 +353,15 @@ public partial class MainViewModel : BaseViewModel
     private void Disconnect()
     {
         _imapSyncService.Dispose();
+        _emailImageService.Clear();
         IsConnected = false;
         StatusText = "Disconnected";
 
         // Recompute archive state so the archive button disables on disconnect.
-        SelectedEmail?.UpdateCanArchive();
+        // Fire-and-forget: Disconnect is a synchronous command handler on the UI thread,
+        // so the old .Result-based call would deadlock here too.
+        if (SelectedEmail is { } email)
+            _ = email.UpdateCanArchiveAsync();
     }
 
     [RelayCommand]

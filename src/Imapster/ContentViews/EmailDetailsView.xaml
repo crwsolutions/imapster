@@ -61,7 +61,7 @@
                 <Grid>
                     <ScrollView VerticalScrollBarVisibility="Always" x:Name="HtmlContentGrid" VerticalOptions="Start">
                         <Grid>
-                            <viewer:HtmlViewer Html="{Binding Source={x:Reference ThisView}, Path=Email.BodyHtml}" />
+                            <viewer:HtmlViewer x:Name="BodyViewer" Html="{Binding Source={x:Reference ThisView}, Path=Email.BodyHtml}" />
                         </Grid>
                     </ScrollView>
                     <ScrollView VerticalScrollBarVisibility="Always" VerticalOptions="Start">
@@ -73,13 +73,17 @@
             <!-- attachement and AI information -->
             <VerticalStackLayout Grid.Row="2">
                 <!--<BoxView HeightRequest="1" BackgroundColor="Gray" Margin="0,10,0,10" />-->
-                <Grid ColumnDefinitions="*, auto" VerticalOptions="Center" Margin="0,5,0,8">
+                <Grid ColumnDefinitions="*, auto, auto" VerticalOptions="Center" Margin="0,5,0,8">
                     <Label Text="Attachments:" FontAttributes="Bold" />
                     <Button Grid.Column="1" Text="Archive all" 
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAllAttachmentsCommand}"
                             IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
                             WidthRequest="110"
                             HeightRequest="30" />
+                    <local:GlyphOnlyButton Grid.Column="2" Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
+                            Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyRawBodyCommand}"
+                            b:CursorBehavior.Cursor="Hand"
+                            WidthRequest="28" HeightRequest="28" Margin="8,0,0,0" />
                 </Grid>
                 <CollectionView ItemsSource="{Binding Source={x:Reference ThisView}, Path=Email.AttachmentList, Mode=OneWay}" Margin="0,0,0,10">
                     <CollectionView.ItemTemplate>

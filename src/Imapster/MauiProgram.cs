@@ -84,6 +84,7 @@ namespace Imapster
             // Register services
             builder.Services.AddSingleton<IImapSyncService, ImapSyncService>();
             builder.Services.AddSingleton<IAttachmentService, AttachmentService>();
+            builder.Services.AddSingleton<IEmailImageService, EmailImageService>();
 
             builder.Services.AddSingleton(FolderPicker.Default);
 

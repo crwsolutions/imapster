@@ -6,6 +6,8 @@ using Imapster.Repositories;
 using Imapster.Services;
 using MailKit;
 using MimeKit;
+using System.Diagnostics;
+using Imapster.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace Imapster.ViewModels;
@@ -18,8 +20,93 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
     private IAccountRepository? _accountRepository;
     private EmailAiService? _emailAiService;
     private IEmailRepository? _emailRepository;
+    private IEmailImageService? _emailImageService;
 
     private CancellationTokenSource? _cancellationTokenSource;
+    private CancellationTokenSource? _imageLoadCts;
+
+    /// <summary>
+    /// Provides image bytes for the viewer's image provider.
+    /// Returns null when the image is not available (remote source, unknown cid, etc.).
+    /// </summary>
+    public Func<string, byte[]?> InlineImageProvider { get; set; } = _ => null;
+
+    /// <summary>
+    /// Raised when inline images have been loaded and the viewer should refresh.
+    /// </summary>
+    public event Action? ImagesLoaded;
+
+    /// <summary>
+    /// Loads inline images for this email from IMAP. Fire-and-forget; the body
+    /// renders immediately with placeholders and images appear when the load completes.
+    /// When not connected, the load is skipped silently.
+    /// </summary>
+    public async Task LoadImagesAsync(CancellationToken cancellationToken = default)
+    {
+        _imageLoadCts?.Cancel();
+        _imageLoadCts?.Dispose();
+        _imageLoadCts = new CancellationTokenSource();
+        var token = _imageLoadCts.Token;
+
+        try
+        {
+            _imapSyncService ??= App.Services.GetRequiredService<IImapSyncService>();
+            if (!_imapSyncService.IsConnected())
+                return; // Not connected: skip silently, placeholders stay
+
+            _emailImageService ??= App.Services.GetRequiredService<IEmailImageService>();
+
+            var sw = Stopwatch.StartNew();
+            var images = await _emailImageService.GetInlineImagesAsync(AccountId, FolderId, Id);
+            sw.Stop();
+
+            LoadTrace.Log($"inline images loaded: {images.Count:N0} images ({sw.ElapsedMilliseconds} ms)");
+
+            // Replace the provider with one that knows the loaded images
+            var imageDict = images;
+            InlineImageProvider = id => imageDict.TryGetValue(id, out var bytes) ? bytes : null;
+
+            // Notify the viewer to refresh
+            ImagesLoaded?.Invoke();
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled by a newer selection — ignore
+        }
+        catch (Exception)
+        {
+            // Silently skip: the body stays with placeholders
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                _imageLoadCts?.Dispose();
+                _imageLoadCts = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cancels any in-flight image load.
+    /// </summary>
+    public void CancelImageLoad()
+    {
+        _imageLoadCts?.Cancel();
+        _imageLoadCts?.Dispose();
+        _imageLoadCts = null;
+    }
+
+    /// <summary>
+    /// Invalidates the image cache for this email and reloads.
+    /// Called from ReFetchEmailAsync.
+    /// </summary>
+    public void InvalidateImages()
+    {
+        _emailImageService?.Invalidate(AccountId, FolderId, Id);
+        InlineImageProvider = _ => null;
+        ImagesLoaded?.Invoke();
+    }
 
     [GeneratedRegex("<[^>]+>", RegexOptions.IgnoreCase)]
     private static partial Regex HtmlRegEx { get; }
@@ -188,13 +275,18 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
         FolderId == other.FolderId &&
         AccountId == other.AccountId;
 
-    internal void UpdateCanArchive()
+    /// <summary>
+    /// Recomputes <see cref="CanArchive"/> from the account settings and IMAP connection
+    /// state. Fire-and-forget when called from a synchronous context (e.g. a property
+    /// change handler on the UI thread); the old code used <c>.Result</c> which deadlocked
+    /// the UI thread whenever the SQLite query did not complete synchronously.
+    /// </summary>
+    internal async Task UpdateCanArchiveAsync()
     {
         _accountRepository ??= App.Services.GetRequiredService<IAccountRepository>();
         _imapSyncService ??= App.Services.GetRequiredService<IImapSyncService>();
 
-        // Can archive if account has archive path configured and is connected
-        var account = _accountRepository.GetAccountByIdAsync(AccountId).Result;
+        var account = await _accountRepository.GetAccountByIdAsync(AccountId);
         var hasPath = !string.IsNullOrWhiteSpace(account?.AttachmentArchivePath);
         var isConnected = _imapSyncService.IsConnected();
         CanArchive = hasPath && isConnected;
@@ -361,6 +453,21 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
         await Clipboard.SetTextAsync(text);
     }
 
+    /// <summary>
+    /// Copies the raw body to the clipboard — exactly what the RAW view shows
+    /// (RawContentGrid is populated from Body).
+    /// </summary>
+    [RelayCommand]
+    private async Task CopyRawBodyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Body))
+        {
+            return;
+        }
+
+        await Clipboard.SetTextAsync(Body);
+    }
+
     [RelayCommand]
     private async Task ReFetchEmailAsync()
     {
@@ -403,6 +510,9 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
             AiDelete = newEmail.AiDelete;
             AiDeleteMotivation = newEmail.AiDeleteMotivation;
             main.StatusText = "Email re-fetched successfully";
+
+            // Invalidate the inline image cache so the viewer re-fetches on next load
+            InvalidateImages();
 
             await _emailRepository.UpdateEmailAsync(this);
         }
