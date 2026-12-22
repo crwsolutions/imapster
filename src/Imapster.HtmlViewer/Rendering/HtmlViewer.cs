@@ -1072,6 +1072,70 @@ public partial class HtmlViewer : SKCanvasView
     }
 
     /// <summary>
+    /// Draws the box of a styled inline span (background, border, corner radius) behind its
+    /// text, sized to the text plus the span's padding and border. Marketing emails build
+    /// their CTA buttons as an inline &lt;a&gt; with background-color, padding and
+    /// border-radius; RenderNode paints block backgrounds only, so without this the box -
+    /// and with it a white-on-white CTA label - is never visible.
+    /// </summary>
+    private void DrawSpanBox(SKCanvas canvas, LayoutNode node, string text, double x, float baseline)
+    {
+        var padL = node.PaddingLeft;
+        var padR = node.PaddingRight;
+        var padT = node.PaddingTop;
+        var padB = node.PaddingBottom;
+        var bL = node.BorderLeftWidth;
+        var bR = node.BorderRightWidth;
+        var bT = node.BorderTopWidth;
+        var bB = node.BorderBottomWidth;
+
+        var hasBox = node.BackgroundColor is not null
+            || node.CornerRadius > 0
+            || padL + padR + padT + padB > 0
+            || bL + bR + bT + bB > 0;
+        if (!hasBox)
+            return;
+
+        using var font = CreateNodeFont(node);
+        var metrics = font.Metrics;
+        var ascent = metrics.Ascent < 0 ? -metrics.Ascent : 0;
+        var descent = metrics.Descent > 0 ? metrics.Descent : 0;
+        var textWidth = node.LetterSpacing != 0
+            ? MeasureTextSpaced(font, text, node.LetterSpacing)
+            : font.MeasureText(text);
+
+        var boxX = (float)(x - padL - bL);
+        var boxY = (float)(baseline - ascent - padT - bT);
+        var boxW = (float)(textWidth + padL + padR + bL + bR);
+        var boxH = (float)(ascent + descent + padT + padB + bT + bB);
+        var rect = new SKRect(boxX, boxY, boxX + boxW, boxY + boxH);
+        var radius = (float)Math.Min(node.CornerRadius, Math.Min(boxW, boxH) / 2);
+
+        if (node.BackgroundColor is not null)
+        {
+            using var bgPaint = new SKPaint { IsAntialias = true, Color = node.BackgroundColor.ParseColorString() };
+            if (radius > 0)
+                canvas.DrawRoundRect(rect, radius, radius, bgPaint);
+            else
+                canvas.DrawRect(rect, bgPaint);
+        }
+
+        var borderColor = node.BorderTopColor ?? node.BorderLeftColor ?? node.BorderRightColor ?? node.BorderBottomColor ?? node.BackgroundColor;
+        if (borderColor is not null && bL + bR + bT + bB > 0)
+        {
+            // Stroke centred on the rect edge would put half the border outside the box;
+            // inset by half the widths so the border stays inside.
+            var inset = (float)((bL + bR + bT + bB) / 4);
+            var insetRect = new SKRect(boxX + inset, boxY + inset, boxX + boxW - inset, boxY + boxH - inset);
+            using var borderPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, Color = borderColor.ParseColorString() };
+            if (radius > 0)
+                canvas.DrawRoundRect(insetRect, radius, radius, borderPaint);
+            else
+                canvas.DrawRect(insetRect, borderPaint);
+        }
+    }
+
+    /// <summary>
     /// Draws a single styled text span (text plus its underline/strikethrough decoration)
     /// and returns the drawn width so the caller can advance the X position.
     /// </summary>
@@ -1098,8 +1162,9 @@ public partial class HtmlViewer : SKCanvasView
         }
 
         // Add underline for links if no text decoration (drawn in the text colour, so a
-        // styled link keeps a consistent colour with its underline).
-        if (isLink && sourceNode.TextDecoration == TextDecoration.None)
+        // styled link keeps a consistent colour with its underline). An explicit
+        // 'text-decoration: none' (the CTA-button pattern) opts out of the underline.
+        if (isLink && !sourceNode.TextDecorationExplicit && sourceNode.TextDecoration == TextDecoration.None)
         {
             var underlineY = baseline + (float)(sourceNode.FontSize * 0.1);
             canvas.DrawLine((float)x, underlineY, (float)(x + width), underlineY, paint.Color);
@@ -1193,6 +1258,14 @@ public partial class HtmlViewer : SKCanvasView
                     // avoid a redundant font creation; otherwise create the span's own
                     // font and dispose it when this span is done.
                     var spanBaseline = (float)(y + line.Baseline + span.BaselineOffset);
+
+                    // Paint the span's box (background, border, corner radius - the CTA-button
+                    // pattern) behind its text: RenderNode paints block backgrounds only, so an
+                    // inline box would otherwise be invisible. The line's own node is skipped:
+                    // its block background was already painted by RenderNode.
+                    if (!ReferenceEquals(sourceNode, node))
+                        DrawSpanBox(canvas, sourceNode, spanText, currentX, spanBaseline);
+
                     if (lineImageMap is not null)
                     {
                         // The span text can contain image object characters (U+FFFC): draw
@@ -1240,6 +1313,10 @@ public partial class HtmlViewer : SKCanvasView
                 if (isLinkNode && _renderContext.IsLinksEnabled && node.TextColor is null)
                     paint.Color = _renderContext.LinkColor.ParseColorString();
 
+                // An inline node's own box (CTA-button pattern): paint it behind the text.
+                if (node.LayoutType != LayoutType.Block)
+                    DrawSpanBox(canvas, node, line.Text, x, (float)(y + line.Baseline));
+
                 if (node.LetterSpacing != 0)
                 {
                     DrawTextSpaced(canvas, font, line.Text, x, (float)(y + line.Baseline), paint, node.LetterSpacing);
@@ -1261,7 +1338,7 @@ public partial class HtmlViewer : SKCanvasView
                     canvas.DrawLine((float)x, decorationY, (float)(x + line.Width), decorationY, paint.Color);
                 }
 
-                if (isLinkNode && _renderContext.IsLinksEnabled && node.TextDecoration == TextDecoration.None)
+                if (isLinkNode && _renderContext.IsLinksEnabled && !node.TextDecorationExplicit && node.TextDecoration == TextDecoration.None)
                 {
                     var underlineY = (float)(y + line.Baseline + node.FontSize * 0.1);
                     canvas.DrawLine((float)x, underlineY, (float)(x + line.Width), underlineY, paint.Color);

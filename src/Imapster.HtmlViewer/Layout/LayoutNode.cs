@@ -114,6 +114,19 @@ public sealed class LayoutNode
     public string? BorderLeftColor { get; set; }
 
     /// <summary>
+    /// Gets or sets the corner radius of the element's background box (the CSS
+    /// 'border-radius' shorthand). 0 means square corners.
+    /// </summary>
+    public double CornerRadius { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether 'text-decoration' was set explicitly. Distinguishes the CSS
+    /// value 'none' from "not set", so the renderer does not add its default link
+    /// underline to a styled link (e.g. a CTA button) that opted out.
+    /// </summary>
+    public bool TextDecorationExplicit { get; set; }
+
+    /// <summary>
     /// Gets or sets the right border color.
     /// </summary>
     public string? BorderRightColor { get; set; }

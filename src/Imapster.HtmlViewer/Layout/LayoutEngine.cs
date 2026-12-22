@@ -563,6 +563,8 @@ public sealed class LayoutEngine
             FontItalic = mergedStyle.FontStyleItalic,
             TextAlign = mergedStyle.TextAlign,
             TextDecoration = mergedStyle.TextDecoration,
+            TextDecorationExplicit = mergedStyle.TextDecorationSet,
+            CornerRadius = mergedStyle.CornerRadius,
             VerticalAlign = mergedStyle.VerticalAlign,
             TextIndentSet = mergedStyle.TextIndentSet,
             TextIndent = mergedStyle.TextIndent,
@@ -1461,9 +1463,27 @@ public sealed class LayoutEngine
             .DefaultIfEmpty(0)
             .Max();
 
-        var heightAboveBaseline = Math.Max(maxAscent, maxImageHeight);
+        // An inline span that carries a box (background, border or vertical padding -
+        // the CTA-button pattern: an <a> styled as a pill) grows the line like an image
+        // does: its box top reaches padTop+borderTop above the span's ascent, its box
+        // bottom padBottom+borderBottom below the descent. Without this the box is drawn
+        // over the neighbouring lines instead of taking its space in the flow.
+        double maxBoxAscent = 0;
+        double maxBoxDescent = 0;
+        for (var i = 0; i < line.StyleSpans.Count; i++)
+        {
+            var src = line.StyleSpans[i].SourceNode;
+            if (src is null || (!HasVerticalBox(src) && src.CornerRadius <= 0))
+                continue;
 
-        line.Height = heightAboveBaseline + maxDescent + 2;
+            maxBoxAscent = Math.Max(maxBoxAscent, spanMetrics[i].Ascent + src.PaddingTop + src.BorderTopWidth);
+            maxBoxDescent = Math.Max(maxBoxDescent, spanMetrics[i].Descent + src.PaddingBottom + src.BorderBottomWidth);
+        }
+
+        var heightAboveBaseline = Math.Max(maxAscent, Math.Max(maxImageHeight, maxBoxAscent));
+        var effectiveDescent = Math.Max(maxDescent, maxBoxDescent);
+
+        line.Height = heightAboveBaseline + effectiveDescent + 2;
         line.Baseline = heightAboveBaseline + 1;
 
         for (var i = 0; i < line.StyleSpans.Count; i++)
@@ -1472,6 +1492,14 @@ public sealed class LayoutEngine
             line.StyleSpans[i].BaselineOffset = Math.Max(0, maxAscent - ascent);
         }
     }
+
+    /// <summary>
+    /// Whether the node carries a box that extends its inline content vertically
+    /// (vertical padding or a top/bottom border). Horizontal padding does not grow the
+    /// line, so it is not part of this check.
+    /// </summary>
+    private static bool HasVerticalBox(LayoutNode node)
+        => node.PaddingTop > 0 || node.PaddingBottom > 0 || node.BorderTopWidth > 0 || node.BorderBottomWidth > 0;
 
     /// <summary>
     /// Gets or creates a typeface for the given font style, caching it to avoid repeated lookups.

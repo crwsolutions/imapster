@@ -17,6 +17,11 @@ public sealed class HtmlStyle
     public string? Color { get; set; }
     public string? BackgroundColor { get; set; }
     public TextDecoration TextDecoration { get; set; } = TextDecoration.None;
+    /// <summary>
+    /// Whether 'text-decoration' was set explicitly; distinguishes the CSS value
+    /// 'none' from "not set", so a styled link can opt out of the default underline.
+    /// </summary>
+    public bool TextDecorationSet { get; set; }
     public TextAlignment TextAlign { get; set; } = TextAlignment.Left;
     public string? TextTransform { get; set; }
     public bool TextIndentSet { get; set; }
@@ -60,6 +65,11 @@ public sealed class HtmlStyle
     public bool BorderLeftWidthSet { get; set; }
     public double BorderLeftWidth { get; set; }
     public string? BorderLeftColor { get; set; }
+
+    /// <summary>
+    /// Corner radius of the background box (the 'border-radius' shorthand); 0 = square.
+    /// </summary>
+    public double CornerRadius { get; set; }
 
     // Display and positioning
     public string? Display { get; set; }
@@ -108,7 +118,7 @@ public sealed class HtmlStyle
             result.FontUnderline = parent.FontUnderline;
             if (parent.Color is not null) result.Color = parent.Color;
             // background-color is not inherited: only an element's own style/bgcolor applies.
-            if (parent.TextDecoration != TextDecoration.None) result.TextDecoration = parent.TextDecoration;
+            if (parent.TextDecorationSet) { result.TextDecorationSet = true; result.TextDecoration = parent.TextDecoration; }
             result.TextAlign = parent.TextAlign;
             if (parent.TextTransform is not null) result.TextTransform = parent.TextTransform;
             if (parent.TextIndentSet) { result.TextIndentSet = true; result.TextIndent = parent.TextIndent; }
@@ -127,7 +137,7 @@ public sealed class HtmlStyle
         if (FontUnderline) result.FontUnderline = true;
         if (Color is not null) result.Color = Color;
         if (BackgroundColor is not null) result.BackgroundColor = BackgroundColor;
-        if (TextDecoration != TextDecoration.None) result.TextDecoration = TextDecoration;
+        if (TextDecorationSet) { result.TextDecorationSet = true; result.TextDecoration = TextDecoration; }
         if (TextAlign != TextAlignment.Left) result.TextAlign = TextAlign;
         if (TextTransform is not null) result.TextTransform = TextTransform;
         if (TextIndentSet) { result.TextIndentSet = true; result.TextIndent = TextIndent; }
@@ -146,6 +156,7 @@ public sealed class HtmlStyle
         if (BorderRightWidthSet) { result.BorderRightWidthSet = true; result.BorderRightWidth = BorderRightWidth; result.BorderRightColor = BorderRightColor; }
         if (BorderBottomWidthSet) { result.BorderBottomWidthSet = true; result.BorderBottomWidth = BorderBottomWidth; result.BorderBottomColor = BorderBottomColor; }
         if (BorderLeftWidthSet) { result.BorderLeftWidthSet = true; result.BorderLeftWidth = BorderLeftWidth; result.BorderLeftColor = BorderLeftColor; }
+        if (CornerRadius != 0) result.CornerRadius = CornerRadius;
         if (Display is not null) result.Display = Display;
         if (Position is not null) result.Position = Position;
         // float is not an inherited property; only this style's own value applies.

@@ -105,7 +105,10 @@ public sealed class HtmlParser
         {
             case HtmlElementType.Bold: node.Style.FontWeightBold = true; break;
             case HtmlElementType.Italic: node.Style.FontStyleItalic = true; break;
-            case HtmlElementType.Underline: node.Style.TextDecoration = TextDecoration.Underline; break;
+            case HtmlElementType.Underline:
+                node.Style.TextDecorationSet = true;
+                node.Style.TextDecoration = TextDecoration.Underline;
+                break;
             case HtmlElementType.Center:
                 node.Style.TextAlign = TextAlignment.Center;
                 break;
@@ -200,6 +203,7 @@ public sealed class HtmlParser
                     break;
 
                 case "text-decoration":
+                    style.TextDecorationSet = true;
                     style.TextDecoration = propertyValue switch
                     {
                         "underline" => TextDecoration.Underline,
@@ -352,6 +356,14 @@ public sealed class HtmlParser
 
                 case "border-left-color":
                     style.BorderLeftColor = propertyValue.ConvertColorToHex();
+                    break;
+
+                case "border-radius":
+                    // One to four values in top-left/top-right/bottom-right/bottom-left
+                    // order; the first value is applied uniformly, which is what CTA pill
+                    // buttons use ("border-radius:25px"). Percentages resolve to 0.
+                    var radiusParts = propertyValue.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    style.CornerRadius = radiusParts.Length > 0 ? radiusParts[0].ParseLength() : 0;
                     break;
 
                 case "display":
