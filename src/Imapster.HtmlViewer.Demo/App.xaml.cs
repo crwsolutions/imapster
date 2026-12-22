@@ -2,13 +2,15 @@
 
 public partial class App : Application
 {
-    public App()
+    public static IServiceProvider Services { get; private set; } = default!;
+
+    public App(IServiceProvider serviceProvider)
     {
+        Services = serviceProvider;
+
         InitializeComponent();
     }
 
-    protected override Window CreateWindow(IActivationState? activationState)
-    {
-        return new Window(new AppShell());
-    }
+    protected override Window CreateWindow(IActivationState? activationState) =>
+        Services.GetService<AppWindow>()!;
 }
