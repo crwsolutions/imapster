@@ -17,6 +17,11 @@ public partial class EmailDetailsView : ContentView
 
     private Action? _unsubscribeImagesLoaded;
 
+    // Set when a new email is selected: the top-of-scroll reset must be re-asserted once the
+    // new body height has been applied, because the BodyHtml binding can update after this
+    // property change and a same-height email never raises ContentHeightChanged.
+    private bool _scrollResetPending;
+
     private static void OnEmailChanged(BindableObject bindable, object oldValue, object newValue)
     {
         if (bindable is not EmailDetailsView view)
@@ -25,8 +30,8 @@ public partial class EmailDetailsView : ContentView
         view.UpdateVisibility();
 
         // A new selection starts at the top, even if the previous email was scrolled down.
-        view.HtmlContentGrid.ScrollToAsync(0, 0, false);
-        view.RawContentScroll.ScrollToAsync(0, 0, false);
+        view._scrollResetPending = true;
+        view.ResetBodyScroll();
 
         if (newValue is EmailViewModel newEmail)
         {
@@ -108,6 +113,21 @@ public partial class EmailDetailsView : ContentView
     {
         LoadTrace.Log("  body height changed: re-measuring scroll content");
         HtmlContentGrid.InvalidateMeasure();
+
+        // The new email's height lands after the selection change: re-assert the top position
+        // now that the new content is in place, so a stale scroll offset from the previous
+        // (possibly much taller) email cannot show whitespace.
+        if (_scrollResetPending)
+        {
+            _scrollResetPending = false;
+            ResetBodyScroll();
+        }
+    }
+
+    private void ResetBodyScroll()
+    {
+        HtmlContentGrid.ScrollToAsync(0, 0, false);
+        RawContentScroll.ScrollToAsync(0, 0, false);
     }
 
     private void UpdateVisibility()
