@@ -904,7 +904,13 @@ public sealed class LayoutEngine
 
                 node.LineBoxes.AddRange(lines);
 
-                totalHeight += lines.Sum(l => l.Height);
+                var runHeight = lines.Sum(l => l.Height);
+                totalHeight += runHeight;
+
+                // Advance the running cursor past the inline run so a block child that
+                // follows (e.g. a heading after a paragraph of text, the App Store review
+                // email pattern) is positioned below the run instead of on top of it.
+                currentY = y + runHeight;
             }
 
             inlineRun.Clear();
