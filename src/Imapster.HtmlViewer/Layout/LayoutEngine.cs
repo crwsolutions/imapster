@@ -566,6 +566,7 @@ public sealed class LayoutEngine
             VerticalAlign = mergedStyle.VerticalAlign,
             TextIndentSet = mergedStyle.TextIndentSet,
             TextIndent = mergedStyle.TextIndent,
+            WhiteSpace = mergedStyle.WhiteSpace,
             LetterSpacing = mergedStyle.LetterSpacing,
             Href = htmlNode.Href,
             Src = htmlNode.Src,
@@ -1824,6 +1825,11 @@ public sealed class LayoutEngine
         // Absolute character position in the combined text of the last character on the
         // current line (exclusive), used for EndCharIndex and the next lineStartChar.
         var lineEndChar = 0;
+        // white-space: nowrap forbids word wraps (the space stays a space, it is just not a
+        // break opportunity). Forced breaks still split lines: those come from the newline
+        // segments below (<br> elements). pre semantics need no handling here - the parser
+        // already keeps preformatted whitespace verbatim (NormalizeWhitespace).
+        var noWrap = string.Equals(node.WhiteSpace, "nowrap", StringComparison.OrdinalIgnoreCase);
 
         // Emits the accumulated line, measuring its full text exactly once for the LineBox width.
         // With an image on the line the width is measured word by word (the object character
@@ -1900,7 +1906,8 @@ public sealed class LayoutEngine
                     : MeasureText(tokenText, node);
                 var totalWidth = currentWidth + wordWidth + (currentLineText.Length > 0 ? spaceWidth : 0);
 
-                if (totalWidth <= availableWidth && currentLineText.Length > 0)
+                // With nowrap the token always joins the current line, however wide it gets.
+                if (currentLineText.Length > 0 && (noWrap || totalWidth <= availableWidth))
                 {
                     currentLineText.Append(" ").Append(tokenText);
                     // The inserted separator has no source node; the token characters map to

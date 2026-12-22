@@ -145,6 +145,12 @@ public sealed class LayoutNode
     public string? TextTransform { get; set; }
 
     /// <summary>
+    /// Gets or sets the computed white-space value ("nowrap", "pre", ...), or null when not
+    /// set. "nowrap" makes inline line breaking skip word wraps.
+    /// </summary>
+    public string? WhiteSpace { get; set; }
+
+    /// <summary>
     /// Gets or sets the font family.
     /// </summary>
     public string? FontFamily { get; set; }
