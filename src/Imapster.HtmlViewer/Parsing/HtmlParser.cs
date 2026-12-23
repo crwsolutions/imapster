@@ -20,10 +20,22 @@ public sealed class HtmlParser
 
     private readonly AngleSharp.Html.Parser.HtmlParser _angleSharpParser = new();
 
-    public HtmlNode Parse(string html)
+    /// <summary>
+    /// Parses HTML into a node tree. <paramref name="viewportWidth"/> is the width the
+    /// tree will be laid out at: media-scoped <c>@media</c> rules are evaluated against it.
+    /// A width of 0 means "unknown", so media-scoped rules never apply (mirroring a wide
+    /// desktop viewport).
+    /// </summary>
+    public HtmlNode Parse(string html, double viewportWidth = 0)
     {
         var document = _angleSharpParser.ParseDocument(html);
         var root = new HtmlNode { Type = HtmlElementType.DocumentFragment, TagName = "#document-fragment" };
+
+        // Collect all <style> text (including style blocks in head and table cells) before
+        // the body traversal, so display:none rules can hide elements before they are laid out.
+        var rules = new List<CssRule>();
+        foreach (var styleElement in document.GetElementsByTagName("style"))
+            rules.AddRange(CssStyleBlock.Parse(styleElement.TextContent ?? string.Empty, viewportWidth));
 
         if (document.Body != null)
         {
@@ -31,7 +43,7 @@ public sealed class HtmlParser
             {
                 if (child is AngleSharp.Html.Dom.IHtmlElement e)
                 {
-                    ParseNode(e, root, isPreformatted: false);
+                    ParseNode(e, root, isPreformatted: false, rules);
                 }
                 else if (child is AngleSharp.Dom.IText t)
                 {
@@ -51,7 +63,7 @@ public sealed class HtmlParser
         return root;
     }
 
-    private void ParseNode(IHtmlElement element, HtmlNode parentNode, bool isPreformatted = false)
+    private void ParseNode(IHtmlElement element, HtmlNode parentNode, bool isPreformatted = false, IReadOnlyList<CssRule>? rules = null)
     {
         // CSS, scripts and metadata are not document content. Without this filter a <style>
         // block inside a table cell (very common in marketing emails) is laid out and drawn
@@ -65,6 +77,8 @@ public sealed class HtmlParser
             TagName = element.TagName
         };
 
+        // Stylesheet rules come first (lower priority), inline styles last: inline wins.
+        ApplyStyleSheetDisplay(element, rules, node.Style);
         ParseInlineStyles(element, node.Style);
 
         // Elements with display: none (e.g. email "preheader" hacks) are not rendered
@@ -113,7 +127,7 @@ public sealed class HtmlParser
         {
             if (child is AngleSharp.Html.Dom.IHtmlElement ce)
             {
-                ParseNode(ce, node, isCurrentPreformatted);
+                ParseNode(ce, node, isCurrentPreformatted, rules);
             }
             else if (child is AngleSharp.Dom.IText tn)
             {
@@ -153,6 +167,39 @@ public sealed class HtmlParser
         foreach (var attr in element.Attributes)
         {
             node.Attributes[attr.Name] = attr.Value;
+        }
+    }
+
+    /// <summary>
+    /// Applies the display declarations of the stylesheet rules that match the element
+    /// (tag/.class/* selectors), in source order. The inline style attribute is parsed
+    /// afterwards and therefore always wins.
+    /// </summary>
+    private static void ApplyStyleSheetDisplay(IHtmlElement element, IReadOnlyList<CssRule>? rules, HtmlStyle style)
+    {
+        if (rules is null || rules.Count == 0)
+            return;
+
+        foreach (var rule in rules)
+        {
+            var matched = false;
+            foreach (var selector in rule.Selectors)
+            {
+                if (selector.Matches(element.TagName, element.ClassName))
+                {
+                    matched = true;
+                    break;
+                }
+            }
+
+            if (!matched)
+                continue;
+
+            foreach (var declaration in rule.Declarations)
+            {
+                if (declaration.Key == "display")
+                    style.Display = declaration.Value;
+            }
         }
     }
 

@@ -31,6 +31,7 @@ public partial class HtmlViewer : SKCanvasView
     private LayoutNode? _layoutRoot;
     private HtmlNode? _htmlRoot;
     private string? _parsedHtml;
+    private double _parsedWidth = -1;
     private double _lastMeasuredWidth = -1;
     private double _lastRenderedWidth = -1;
     private readonly Dictionary<FontStyleKey, SKTypeface> _typefaceCache = new();
@@ -396,8 +397,9 @@ public partial class HtmlViewer : SKCanvasView
     }
 
     /// <summary>
-    /// Returns the parse tree of the current HTML, parsing only when the HTML changed.
-    /// Parsing a full mail is expensive, so the tree is reused across measure, layout and paint.
+    /// Returns the parse tree of the current HTML, parsing only when the HTML or the
+    /// effective viewport width changed (@media rules depend on the width). Parsing a full
+    /// mail is expensive, so the tree is reused across measure, layout and paint.
     /// </summary>
     private HtmlNode? EnsureParsed()
     {
@@ -410,13 +412,18 @@ public partial class HtmlViewer : SKCanvasView
             return null;
         }
 
-        if (_htmlRoot is not null && _parsedHtml == html)
+        // The width @media rules are evaluated against: the last rendered width when known,
+        // otherwise the current bounds; 0 when both are unknown (then no @media rule applies).
+        var width = _lastRenderedWidth > 0 ? _lastRenderedWidth : Bounds.Width;
+
+        if (_htmlRoot is not null && _parsedHtml == html && Math.Abs(_parsedWidth - width) < 0.1)
             return _htmlRoot;
 
         var sw = Stopwatch.StartNew();
-        _htmlRoot = _htmlParser.Parse(html);
+        _htmlRoot = _htmlParser.Parse(html, width);
         sw.Stop();
         _parsedHtml = html;
+        _parsedWidth = width;
         TraceLine($"parse: {sw.ElapsedMilliseconds} ms for {html.Length:N0} chars");
         return _htmlRoot;
     }
