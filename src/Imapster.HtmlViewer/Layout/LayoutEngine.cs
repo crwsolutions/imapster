@@ -280,7 +280,7 @@ public sealed class LayoutEngine
         if (trimmed.EndsWith('%', StringComparison.OrdinalIgnoreCase))
             return false;
 
-        foreach (var unit in new[] { "rem", "em", "pt", "px" })
+        foreach (var unit in new[] { "rem", "em", "pt", "px", "cm", "mm", "in" })
         {
             if (trimmed.EndsWith(unit, StringComparison.OrdinalIgnoreCase))
             {
@@ -292,6 +292,10 @@ public sealed class LayoutEngine
                         "rem" => parsed * 16,
                         "em" => parsed * 16,
                         "pt" => parsed * 1.333,
+                        // Absolute physical units (CSS reference pixel: 1in = 96px).
+                        "cm" => parsed * 37.795275590551185,
+                        "mm" => parsed * 3.7795275590551185,
+                        "in" => parsed * 96,
                         _ => parsed
                     };
                     return true;
@@ -1061,7 +1065,10 @@ public sealed class LayoutEngine
 
         for (var i = 0; i < cellCount; i++)
         {
-            if (cells[i].WidthSet)
+            // A cell whose explicit width did not resolve to a length (e.g. an unsupported
+            // unit) counts as flexible: treating a zero-width cell as fixed would starve the
+            // whole row and draw every cell on top of each other at X = 0.
+            if (cells[i].WidthSet && cells[i].Width > 0)
             {
                 cellWidths[i] = Math.Min(cells[i].Width, availableWidth);
                 fixedTotal += cellWidths[i];
@@ -1096,7 +1103,15 @@ public sealed class LayoutEngine
         for (var i = 0; i < cellCount; i++)
         {
             var cell = cells[i];
-            var cellWidth = cell.WidthSet ? cellWidths[i] : flexibleShare * GetColspan(cell);
+            var isFixed = cell.WidthSet && cell.Width > 0;
+            if (!isFixed && cell.WidthSet)
+            {
+                // The explicit width resolved to nothing (unsupported unit): normalize the
+                // cell to flexible so ResolveInnerWidth does not keep its zero width.
+                cell.WidthSet = false;
+                cell.Width = 0;
+            }
+            var cellWidth = isFixed ? cellWidths[i] : flexibleShare * GetColspan(cell);
 
             // A fixed-width cell may be allocated less space than its explicit width (e.g.
             // when the row's fixed widths exceed the available width and are scaled down);

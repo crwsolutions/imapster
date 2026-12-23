@@ -31,6 +31,15 @@ public class StringExtensionsTests
     }
 
     [Theory]
+    [InlineData("4cm", 151.18110236220474)]   // regression: cm used to resolve to 0
+    [InlineData("10mm", 37.795275590551185)]
+    [InlineData("1in", 96)]
+    public void ParseLength_PhysicalUnitsAreScaledToPixels(string value, double expected)
+    {
+        Assert.Equal(expected, value.ParseLength(), 3);
+    }
+
+    [Theory]
     [InlineData("rgb(255,0,0)", "#FF0000")]
     [InlineData("rgb(1, 2, 3)", "#010203")]
     [InlineData("#f00", "#ff0000")]          // 3-digit shorthand is expanded

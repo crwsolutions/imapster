@@ -22,6 +22,11 @@ public static partial class StringExtensions
         if (TryParseUnit(v, "em", out var em)) return em * 16;
         if (TryParseUnit(v, "pt", out var pt)) return pt * 1.333;
         if (TryParseUnit(v, "px", out var px)) return px;
+        // Absolute physical units (CSS reference pixel: 1in = 96px). Payment-schedule emails
+        // size their tables in centimeters (width:16cm), which must resolve to a length.
+        if (TryParseUnit(v, "cm", out var cm)) return cm * 37.795275590551185;
+        if (TryParseUnit(v, "mm", out var mm)) return mm * 3.7795275590551185;
+        if (TryParseUnit(v, "in", out var inches)) return inches * 96;
 
         // A percentage resolves against a containing box the parser does not know; the
         // layout engine handles those, so here it means "no explicit length".
