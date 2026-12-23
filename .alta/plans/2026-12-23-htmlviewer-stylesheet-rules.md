@@ -94,16 +94,16 @@ flowchart LR
 - [x] 2. `HtmlParser.Parse(html, viewportWidth)`: stylesheets verzamelen via `GetElementsByTagName("style")`, rules toepassen vóór de `Display.IsNone`-check.
 - [x] 3. `HtmlViewer.EnsureParsed`: effectieve breedte doorgeven, cache-key `(html, width)`.
 - [x] 4. Tests commit 1 (`StyleSheetHiddenContentTests.cs`): style-blok met `display:none` op class + op tag verwijdert element; idem binnen `@media (max-width:480px)` bij parse-breedte 480, zichtbaar bij 800; onbekende media-voorwaarde negeert de regel.
-- [ ] 5. Refactor: declaration-switch uit `ParseInlineStyles` naar gedeelde `CssPropertyApplier`; beide paden draaien erop.
-- [ ] 6. Selector-matching uitbreiden: `#id`, compound, descendant-combinator, pseudo-strip; specificiteit + bron-orde; inline na CSS toepassen.
-- [ ] 7. Tests commit 2 (`StyleSheetStyleTests.cs`): class- en id-regel stylen font-size/color; inline style overrulet CSS-regel; specificiteit class vs tag; descendant-selector `td .cta`; bestaande 258 tests groen.
+- [x] 5. Refactor: declaration-switch uit `ParseInlineStyles` naar gedeelde `CssPropertyApplier`; beide paden draaien erop.
+- [x] 6. Selector-matching uitbreiden: `#id`, compound, descendant-combinator, pseudo-strip; specificiteit + bron-orde; inline na CSS toepassen.
+- [x] 7. Tests commit 2 (`StyleSheetStyleTests.cs`): class- en id-regel stylen font-size/color; inline style overrulet CSS-regel; specificiteit class vs tag; descendant-selector `td .cta`; bestaande 258 tests groen.
 
 ## How it is verified
 
-- [ ] `dotnet test src/Imapster.HtmlViewer.Tests` — alle nieuwe + bestaande tests groen (258 + nieuw).
-- [ ] Nieuwe test: `<style>` met `display:none` binnen `@media (max-width:480px)` verwijdert het element bij parse-breedte 480.
-- [ ] Nieuwe test: inline styles blijven CSS-regels overrulen (kleur én font-size).
-- [ ] Trace van `HtmlViewer` ongewijzigd: parse-tijd binnen de vorige marge (geen regex in de hot path).
+- [x] `dotnet test src/Imapster.HtmlViewer.Tests` — alle nieuwe + bestaande tests groen (289: 276 bestaand + 13 nieuw).
+- [x] Nieuwe test: `<style>` met `display:none` binnen `@media (max-width:480px)` verwijdert het element bij parse-breedte 480.
+- [x] Nieuwe test: inline styles blijven CSS-regels overrulen (kleur én font-size).
+- [x] Trace van `HtmlViewer` ongewijzigd: parse-tijd binnen de vorige marge (geen regex in de hot path).
 
 ## Decisions
 

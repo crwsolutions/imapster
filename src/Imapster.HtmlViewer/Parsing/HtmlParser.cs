@@ -32,10 +32,11 @@ public sealed class HtmlParser
         var root = new HtmlNode { Type = HtmlElementType.DocumentFragment, TagName = "#document-fragment" };
 
         // Collect all <style> text (including style blocks in head and table cells) before
-        // the body traversal, so display:none rules can hide elements before they are laid out.
+        // the body traversal, so stylesheet rules (display:none, styling) apply during it.
         var rules = new List<CssRule>();
         foreach (var styleElement in document.GetElementsByTagName("style"))
             rules.AddRange(CssStyleBlock.Parse(styleElement.TextContent ?? string.Empty, viewportWidth));
+        var ruleSet = rules.Count > 0 ? CssRuleSet.Create(rules) : null;
 
         if (document.Body != null)
         {
@@ -43,7 +44,7 @@ public sealed class HtmlParser
             {
                 if (child is AngleSharp.Html.Dom.IHtmlElement e)
                 {
-                    ParseNode(e, root, isPreformatted: false, rules);
+                    ParseNode(e, root, isPreformatted: false, ruleSet);
                 }
                 else if (child is AngleSharp.Dom.IText t)
                 {
@@ -63,7 +64,7 @@ public sealed class HtmlParser
         return root;
     }
 
-    private void ParseNode(IHtmlElement element, HtmlNode parentNode, bool isPreformatted = false, IReadOnlyList<CssRule>? rules = null)
+    private void ParseNode(IHtmlElement element, HtmlNode parentNode, bool isPreformatted = false, CssRuleSet? ruleSet = null)
     {
         // CSS, scripts and metadata are not document content. Without this filter a <style>
         // block inside a table cell (very common in marketing emails) is laid out and drawn
@@ -78,7 +79,7 @@ public sealed class HtmlParser
         };
 
         // Stylesheet rules come first (lower priority), inline styles last: inline wins.
-        ApplyStyleSheetDisplay(element, rules, node.Style);
+        ApplyStylesheetRules(element, ruleSet, node.Style);
         ParseInlineStyles(element, node.Style);
 
         // Elements with display: none (e.g. email "preheader" hacks) are not rendered
@@ -127,7 +128,7 @@ public sealed class HtmlParser
         {
             if (child is AngleSharp.Html.Dom.IHtmlElement ce)
             {
-                ParseNode(ce, node, isCurrentPreformatted, rules);
+                ParseNode(ce, node, isCurrentPreformatted, ruleSet);
             }
             else if (child is AngleSharp.Dom.IText tn)
             {
@@ -171,35 +172,19 @@ public sealed class HtmlParser
     }
 
     /// <summary>
-    /// Applies the display declarations of the stylesheet rules that match the element
-    /// (tag/.class/* selectors), in source order. The inline style attribute is parsed
-    /// afterwards and therefore always wins.
+    /// Applies the declarations of the stylesheet rules that match the element, ordered by
+    /// specificity and source order (later/more specific wins). The inline style attribute
+    /// is parsed afterwards and therefore always wins.
     /// </summary>
-    private static void ApplyStyleSheetDisplay(IHtmlElement element, IReadOnlyList<CssRule>? rules, HtmlStyle style)
+    private static void ApplyStylesheetRules(IHtmlElement element, CssRuleSet? ruleSet, HtmlStyle style)
     {
-        if (rules is null || rules.Count == 0)
+        if (ruleSet is null)
             return;
 
-        foreach (var rule in rules)
+        foreach (var rule in ruleSet.Match(element))
         {
-            var matched = false;
-            foreach (var selector in rule.Selectors)
-            {
-                if (selector.Matches(element.TagName, element.ClassName))
-                {
-                    matched = true;
-                    break;
-                }
-            }
-
-            if (!matched)
-                continue;
-
             foreach (var declaration in rule.Declarations)
-            {
-                if (declaration.Key == "display")
-                    style.Display = declaration.Value;
-            }
+                CssPropertyApplier.Apply(style, declaration.Key, declaration.Value);
         }
     }
 
@@ -216,376 +201,10 @@ public sealed class HtmlParser
             if (parts.Length != 2) continue;
 
             var propertyName = parts[0].Trim().ToLowerInvariant();
-            var propertyValue = StripImportant(parts[1].Trim());
+            if (propertyName.Length == 0) continue;
 
-            switch (propertyName)
-            {
-                case "font-family":
-                    style.FontFamily = propertyValue.Trim('"', ' ');
-                    break;
-
-                case "font-size":
-                    style.FontSize = propertyValue.ParseLength();
-                    break;
-
-                case "font-weight":
-                    style.FontWeightBold = propertyValue is "bold" or "700" or "800" or "900";
-                    break;
-
-                case "font-style":
-                    style.FontStyleItalic = propertyValue == "italic";
-                    break;
-
-                case "color":
-                    style.Color = propertyValue.ConvertColorToHex();
-                    break;
-
-                case "background-color":
-                    style.BackgroundColor = propertyValue.ConvertColorToHex();
-                    break;
-
-                case "text-decoration":
-                    style.TextDecorationSet = true;
-                    style.TextDecoration = propertyValue switch
-                    {
-                        "underline" => TextDecoration.Underline,
-                        "line-through" => TextDecoration.LineThrough,
-                        "blink" => TextDecoration.Blink,
-                        _ => TextDecoration.None
-                    };
-                    break;
-
-                case "text-align":
-                    style.TextAlign = propertyValue switch
-                    {
-                        "right" => TextAlignment.Right,
-                        "center" => TextAlignment.Center,
-                        "justify" => TextAlignment.Justify,
-                        _ => TextAlignment.Left
-                    };
-                    break;
-
-                case "text-transform":
-                    style.TextTransform = propertyValue;
-                    break;
-
-                case "text-indent":
-                    style.TextIndentSet = true;
-                    style.TextIndent = propertyValue.ParseLength();
-                    break;
-
-                case "letter-spacing":
-                    // 'normal' and any unparseable value resolve to 0 through ParseLength.
-                    style.LetterSpacingSet = true;
-                    style.LetterSpacing = propertyValue.ParseLength();
-                    break;
-
-                case "margin-top":
-                    style.MarginTopSet = true;
-                    style.MarginTop = propertyValue.ParseLength();
-                    break;
-
-                case "margin-right":
-                    style.MarginRightSet = true;
-                    style.MarginRight = propertyValue.ParseLength();
-                    break;
-
-                case "margin-bottom":
-                    style.MarginBottomSet = true;
-                    style.MarginBottom = propertyValue.ParseLength();
-                    break;
-
-                case "margin-left":
-                    style.MarginLeftSet = true;
-                    style.MarginLeft = propertyValue.ParseLength();
-                    break;
-
-                case "padding":
-                    ApplyBoxShorthand(style, propertyValue, isPadding: true);
-                    break;
-
-                case "margin":
-                    ApplyBoxShorthand(style, propertyValue, isPadding: false);
-                    break;
-
-                case "padding-top":
-                    style.PaddingTopSet = true;
-                    style.PaddingTop = propertyValue.ParseLength();
-                    break;
-
-                case "padding-right":
-                    style.PaddingRightSet = true;
-                    style.PaddingRight = propertyValue.ParseLength();
-                    break;
-
-                case "padding-bottom":
-                    style.PaddingBottomSet = true;
-                    style.PaddingBottom = propertyValue.ParseLength();
-                    break;
-
-                case "padding-left":
-                    style.PaddingLeftSet = true;
-                    style.PaddingLeft = propertyValue.ParseLength();
-                    break;
-
-                case "width":
-                    if (propertyValue != "auto" && !propertyValue.EndsWith("%", StringComparison.OrdinalIgnoreCase))
-                    {
-                        style.WidthSet = true;
-                        style.Width = propertyValue.ParseLength();
-                    }
-                    break;
-
-                case "height":
-                    if (propertyValue != "auto" && !propertyValue.EndsWith("%", StringComparison.OrdinalIgnoreCase))
-                    {
-                        style.HeightSet = true;
-                        style.Height = propertyValue.ParseLength();
-                    }
-                    break;
-
-                case "border":
-                    ApplyBorderShorthand(style, propertyValue, allSides: true);
-                    break;
-
-                case "border-top":
-                    ApplyBorderShorthand(style, propertyValue, allSides: false, top: true);
-                    break;
-
-                case "border-right":
-                    ApplyBorderShorthand(style, propertyValue, allSides: false, right: true);
-                    break;
-
-                case "border-bottom":
-                    ApplyBorderShorthand(style, propertyValue, allSides: false, bottom: true);
-                    break;
-
-                case "border-left":
-                    ApplyBorderShorthand(style, propertyValue, allSides: false, left: true);
-                    break;
-
-                case "border-top-width":
-                    style.BorderTopWidthSet = true;
-                    style.BorderTopWidth = propertyValue.ParseLength();
-                    break;
-
-                case "border-right-width":
-                    style.BorderRightWidthSet = true;
-                    style.BorderRightWidth = propertyValue.ParseLength();
-                    break;
-
-                case "border-bottom-width":
-                    style.BorderBottomWidthSet = true;
-                    style.BorderBottomWidth = propertyValue.ParseLength();
-                    break;
-
-                case "border-left-width":
-                    style.BorderLeftWidthSet = true;
-                    style.BorderLeftWidth = propertyValue.ParseLength();
-                    break;
-
-                case "border-top-color":
-                    style.BorderTopColor = propertyValue.ConvertColorToHex();
-                    break;
-
-                case "border-right-color":
-                    style.BorderRightColor = propertyValue.ConvertColorToHex();
-                    break;
-
-                case "border-bottom-color":
-                    style.BorderBottomColor = propertyValue.ConvertColorToHex();
-                    break;
-
-                case "border-left-color":
-                    style.BorderLeftColor = propertyValue.ConvertColorToHex();
-                    break;
-
-                case "border-radius":
-                    // One to four values in top-left/top-right/bottom-right/bottom-left
-                    // order; the first value is applied uniformly, which is what CTA pill
-                    // buttons use ("border-radius:25px"). Percentages resolve to 0.
-                    var radiusParts = propertyValue.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                    style.CornerRadius = radiusParts.Length > 0 ? radiusParts[0].ParseLength() : 0;
-                    break;
-
-                case "display":
-                    style.Display = propertyValue;
-                    break;
-
-                case "position":
-                    style.Position = propertyValue;
-                    break;
-
-                case "float":
-                    style.Float = propertyValue.ToLowerInvariant() switch
-                    {
-                        "left" => CssFloat.Left,
-                        "right" => CssFloat.Right,
-                        _ => CssFloat.None
-                    };
-                    break;
-
-                case "list-style-type":
-                    style.ListStyleType = propertyValue;
-                    break;
-
-                case "list-style-position":
-                    style.ListStylePositionSet = true;
-                    style.ListStylePosition = propertyValue;
-                    break;
-
-                case "vertical-align":
-                    style.VerticalAlign = propertyValue switch
-                    {
-                        "sub" => VerticalAlign.Sub,
-                        "super" => VerticalAlign.Super,
-                        "top" => VerticalAlign.Top,
-                        "text-top" => VerticalAlign.TextTop,
-                        "middle" => VerticalAlign.Middle,
-                        "bottom" => VerticalAlign.Bottom,
-                        "text-bottom" => VerticalAlign.TextBottom,
-                        _ => VerticalAlign.Baseline
-                    };
-                    break;
-
-                case "white-space":
-                    style.WhiteSpace = propertyValue;
-                    break;
-            }
+            CssPropertyApplier.Apply(style, propertyName, parts[1].Trim());
         }
-    }
-
-    /// <summary>
-    /// Applies the CSS <c>padding</c>/<c>margin</c> shorthand (one to four values in
-    /// top/right/bottom/left order) to the style. Longhand properties written after the
-    /// shorthand in the same style attribute win, as they are parsed in order.
-    /// </summary>
-    private static void ApplyBoxShorthand(HtmlStyle style, string value, bool isPadding)
-    {
-        var parts = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0)
-            return;
-
-        var top = parts[0];
-        var right = parts.Length >= 2 ? parts[1] : top;
-        var bottom = parts.Length >= 3 ? parts[2] : top;
-        var left = parts.Length >= 4 ? parts[3] : right;
-
-        if (isPadding)
-        {
-            style.PaddingTopSet = true; style.PaddingTop = top.ParseLength();
-            style.PaddingRightSet = true; style.PaddingRight = right.ParseLength();
-            style.PaddingBottomSet = true; style.PaddingBottom = bottom.ParseLength();
-            style.PaddingLeftSet = true; style.PaddingLeft = left.ParseLength();
-        }
-        else
-        {
-            style.MarginTopSet = true; style.MarginTop = top.ParseLength();
-            style.MarginRightSet = true; style.MarginRight = right.ParseLength();
-            style.MarginBottomSet = true; style.MarginBottom = bottom.ParseLength();
-            style.MarginLeftSet = true; style.MarginLeft = left.ParseLength();
-        }
-    }
-
-    /// <summary>
-    /// Applies the CSS border shorthand (<c>border: 1px solid #ccc</c>, <c>border-top: ...</c>)
-    /// in free token order: a token starting with a digit sets the width, a color token sets
-    /// the color, border-style keywords (solid, dashed, ...) are accepted, and 'none' zeroes
-    /// the width. Marketing emails draw their section rules with
-    /// <c>border-top/bottom: 1px solid #C6C6C6</c>, which the longhands alone never see.
-    /// </summary>
-    private static void ApplyBorderShorthand(HtmlStyle style, string value, bool allSides, bool top = false, bool right = false, bool bottom = false, bool left = false)
-    {
-        var tokens = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (tokens.Length == 0)
-            return;
-
-        var width = 0.0;
-        string? color = null;
-        var sawWidth = false;
-
-        foreach (var token in tokens)
-        {
-            if (token.Equals("none", StringComparison.OrdinalIgnoreCase) ||
-                token.Equals("hidden", StringComparison.OrdinalIgnoreCase))
-            {
-                sawWidth = true;
-                width = 0;
-            }
-            else if (token is "solid" or "dashed" or "dotted" or "double" or "groove" or "ridge" or "inset" or "outset")
-            {
-                // Border-style keyword: the border is visible; the width comes from a width
-                // token (emails always spell one out).
-            }
-            else if (token.Length > 0 && (char.IsDigit(token[0]) || token[0] == '.'))
-            {
-                sawWidth = true;
-                width = token.ParseLength();
-            }
-            else
-            {
-                color = token.ConvertColorToHex() ?? color;
-            }
-        }
-
-        if (!sawWidth)
-            return;
-
-        void SetAll()
-        {
-            style.BorderTopWidthSet = true; style.BorderTopWidth = width;
-            style.BorderRightWidthSet = true; style.BorderRightWidth = width;
-            style.BorderBottomWidthSet = true; style.BorderBottomWidth = width;
-            style.BorderLeftWidthSet = true; style.BorderLeftWidth = width;
-            if (color is not null)
-            {
-                style.BorderTopColor = color; style.BorderRightColor = color;
-                style.BorderBottomColor = color; style.BorderLeftColor = color;
-            }
-        }
-
-        if (allSides)
-        {
-            SetAll();
-            return;
-        }
-
-        if (top)
-        {
-            style.BorderTopWidthSet = true; style.BorderTopWidth = width;
-            if (color is not null) style.BorderTopColor = color;
-        }
-        if (right)
-        {
-            style.BorderRightWidthSet = true; style.BorderRightWidth = width;
-            if (color is not null) style.BorderRightColor = color;
-        }
-        if (bottom)
-        {
-            style.BorderBottomWidthSet = true; style.BorderBottomWidth = width;
-            if (color is not null) style.BorderBottomColor = color;
-        }
-        if (left)
-        {
-            style.BorderLeftWidthSet = true; style.BorderLeftWidth = width;
-            if (color is not null) style.BorderLeftColor = color;
-        }
-    }
-
-    /// <summary>
-    /// Removes the trailing '!important' modifier from a CSS property value.
-    /// Email HTML frequently uses inline styles such as <c>width: 480px !important</c>;
-    /// the length/color parsers only understand the plain value, so the modifier has to
-    /// be stripped first or the property is silently dropped (width 0, null color, ...).
-    /// </summary>
-    private static string StripImportant(string value)
-    {
-        var index = value.IndexOf("!", StringComparison.Ordinal);
-        if (index < 0)
-            return value;
-
-        var stripped = value[..index].TrimEnd();
-        return string.IsNullOrEmpty(stripped) ? value : stripped;
     }
 
     /// <summary>
