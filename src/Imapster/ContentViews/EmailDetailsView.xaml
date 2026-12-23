@@ -100,7 +100,7 @@
             <Border StrokeShape="RoundRectangle 6"  StrokeThickness="0" Grid.Row="1" Padding="6" Background="White">
                 <Grid>
                     <ScrollView VerticalScrollBarVisibility="Always" x:Name="HtmlContentGrid" VerticalOptions="Start">
-                        <Grid>
+                        <Grid x:Name="BodyScrollContent">
                             <viewer:HtmlViewer x:Name="BodyViewer" Html="{Binding Source={x:Reference ThisView}, Path=Email.BodyHtml}" />
                         </Grid>
                     </ScrollView>

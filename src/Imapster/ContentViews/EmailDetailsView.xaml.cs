@@ -17,11 +17,6 @@ public partial class EmailDetailsView : ContentView
 
     private Action? _unsubscribeImagesLoaded;
 
-    // Set when a new email is selected: the top-of-scroll reset must be re-asserted once the
-    // new body height has been applied, because the BodyHtml binding can update after this
-    // property change and a same-height email never raises ContentHeightChanged.
-    private bool _scrollResetPending;
-
     private static void OnEmailChanged(BindableObject bindable, object oldValue, object newValue)
     {
         if (bindable is not EmailDetailsView view)
@@ -30,8 +25,10 @@ public partial class EmailDetailsView : ContentView
         view.UpdateVisibility();
 
         // A new selection starts at the top, even if the previous email was scrolled down.
-        view._scrollResetPending = true;
-        view.ResetBodyScroll();
+        // Deferred until after the current dispatcher work: a synchronous ScrollToAsync in
+        // the middle of the selection cascade interacts badly with the pending re-measure
+        // of the new body height (small-to-large emails then keep the previous extent).
+        view.Dispatcher.Dispatch(() => view.ResetBodyScroll());
 
         if (newValue is EmailViewModel newEmail)
         {
@@ -105,23 +102,62 @@ public partial class EmailDetailsView : ContentView
     /// The body viewer pushes a new height straight to its native canvas (HeightRequest),
     /// which resizes the canvas but does not make the MAUI layout re-run for the scroll
     /// content. Without that re-measure the ScrollView's scrollable extent stays at the
-    /// previous email's height, so the bottom of a taller email is unreachable. Re-measure
-    /// the scroll view (its native element re-measures its content on the next layout
-    /// pass) so the extent and the managed ContentSize follow the new height.
+    /// previous email's height, so the bottom of a taller email is unreachable.
     /// </summary>
     private void OnBodyContentHeightChanged(object? sender, EventArgs e)
     {
-        LoadTrace.Log("  body height changed: re-measuring scroll content");
-        HtmlContentGrid.InvalidateMeasure();
+        LoadTrace.Log("  body height changed: re-asserting scroll extent");
+        ReassertScrollExtent();
+    }
 
-        // The new email's height lands after the selection change: re-assert the top position
-        // now that the new content is in place, so a stale scroll offset from the previous
-        // (possibly much taller) email cannot show whitespace.
-        if (_scrollResetPending)
+    // Number of extent re-assert retries for the current height change. The first deferred
+    // pass does not always reach the viewer's MeasureOverride (MAUI skips the re-measure
+    // when nothing around it changed); a follow-up pass does. Bounded so a stuck extent
+    // cannot loop forever.
+    private int _extentRetryCount;
+
+    /// <summary>
+    /// Makes the body scroll view's extent follow the viewer's new height: invalidate the
+    /// whole chain (ScrollViewer -> content Grid -> viewer), re-run measure/arrange via
+    /// ForceLayout, and re-derive the extent with UpdateLayout on the native ScrollViewer.
+    /// Retries on later dispatcher passes until the extent matches, because the first pass
+    /// does not always reach the viewer (selecting a taller email otherwise kept the
+    /// previous extent until an unrelated pass happened to re-measure).
+    /// </summary>
+    private void ReassertScrollExtent()
+    {
+        _extentRetryCount = 0;
+        ScheduleExtentReassert();
+    }
+
+    private void ScheduleExtentReassert()
+    {
+        HtmlContentGrid.Dispatcher.Dispatch(() =>
         {
-            _scrollResetPending = false;
-            ResetBodyScroll();
-        }
+            var scrollViewer = HtmlContentGrid.Handler?.PlatformView as global::Microsoft.UI.Xaml.Controls.ScrollViewer;
+            var desired = BodyViewer.HeightRequest;
+
+            BodyScrollContent.InvalidateMeasure();
+            BodyViewer.InvalidateMeasure();
+#pragma warning disable CS0618 // ForceLayout re-runs measure/arrange synchronously within this dispatch.
+            HtmlContentGrid.ForceLayout();
+#pragma warning restore CS0618
+            scrollViewer?.UpdateLayout();
+
+            var extent = scrollViewer?.ExtentHeight ?? double.NaN;
+            if (Math.Abs(extent - desired) > 1)
+            {
+                if (_extentRetryCount < 10)
+                {
+                    _extentRetryCount++;
+                    ScheduleExtentReassert();
+                }
+                else
+                {
+                    LoadTrace.Log($"  re-assert: extent {extent:F0} stuck != body {desired:F0}, giving up");
+                }
+            }
+        });
     }
 
     private void ResetBodyScroll()
