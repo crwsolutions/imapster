@@ -558,9 +558,16 @@ public partial class HtmlViewer : SKCanvasView
     // never deeper than this (the deepest marketing-email table nesting is ~30 levels).
     private const int MaxRenderDepth = 200;
 
+    // The canvas clears to the viewer's background on every paint, over whatever the
+    // platform put behind it. Background (the brush) is the property the host sets; the
+    // obsolete BackgroundColor is no longer read. White is the fallback because the
+    // constructor paints an email body, which is white.
+    private SKColor CanvasBackgroundColor =>
+        Background is SolidColorBrush brush ? brush.Color.ToSKColor() : SKColors.White;
+
     private void Render(SKCanvas canvas)
     {
-        canvas.Clear(BackgroundColor.ParseColorString());
+        canvas.Clear(CanvasBackgroundColor);
         if (_layoutRoot == null)
             return;
 
