@@ -14,7 +14,7 @@
                    FontAttributes="Bold"
                    HorizontalOptions="Center" />
 
-            <html:HtmlViewer Html="{Binding Html, Mode=OneTime}"  BackgroundColor="White" />
+            <html:HtmlViewer Html="{Binding Html, Mode=OneTime}" Background="White" />
         </VerticalStackLayout>
     </ScrollView>
 

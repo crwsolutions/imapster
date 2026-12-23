@@ -59,17 +59,6 @@ public sealed class HtmlParser
         if (NonRenderedTags.Contains(element.TagName))
             return;
 
-        // Elements with display: none (e.g. email "preheader" hacks) are not rendered
-        // by browsers, so they are skipped entirely and must not reach the layout engine.
-        var styleAttribute = element.GetAttribute("style");
-        if (styleAttribute is not null && styleAttribute.Contains("display", StringComparison.OrdinalIgnoreCase))
-        {
-            var displayProbe = new HtmlStyle();
-            ParseInlineStyles(element, displayProbe);
-            if (Display.IsNone(displayProbe.Display))
-                return;
-        }
-
         var node = new HtmlNode
         {
             Type = MapElementType(element.TagName),
@@ -77,6 +66,12 @@ public sealed class HtmlParser
         };
 
         ParseInlineStyles(element, node.Style);
+
+        // Elements with display: none (e.g. email "preheader" hacks) are not rendered
+        // by browsers, so they are skipped entirely and must not reach the layout engine.
+        if (Display.IsNone(node.Style.Display))
+            return;
+
         ParseAttributes(element, node);
         ParseDeprecatedAttributes(element, node.Style);
         ParseFontAttributes(element, node);

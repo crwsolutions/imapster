@@ -40,9 +40,6 @@ public partial class HtmlViewer : SKCanvasView
     private int _paintCount;
     private int _heightSetCount;
 
-    // Diagnostic: count of image-bearing lines rendered during the current Render call.
-    private int _renderLineImageCount;
-
     // Maps an image source to its image bytes, or null when the image is unavailable. Set by
     // the host (a closure over the email's inline-image dictionary). Remote sources are
     // never passed here: the layout engine classifies them as unavailable first, so they
@@ -76,7 +73,7 @@ public partial class HtmlViewer : SKCanvasView
         typeof(string),
         typeof(HtmlViewer),
         null,
-        BindingMode.TwoWay,
+        BindingMode.OneWay,
         propertyChanged: OnHtmlChanged);
 
     public string? Html
@@ -207,8 +204,6 @@ public partial class HtmlViewer : SKCanvasView
     /// </summary>
     public HtmlViewer()
     {
-        //InitializeComponent();
-
         MinimumHeightRequest = 10;
         MinimumWidthRequest = 10;
 
@@ -216,7 +211,7 @@ public partial class HtmlViewer : SKCanvasView
         _renderContext = new RenderContext();
         _htmlParser = new HtmlParser();
 
-        BackgroundColor = Colors.White;
+        Background = Colors.White;
         TextColor = Colors.Black;
         LinkColor = Colors.Blue;
         FontSize = 16;
@@ -372,7 +367,12 @@ public partial class HtmlViewer : SKCanvasView
                     TraceLine($"measure #{_measureCount}(width={widthConstraint:F0}): parse+layout {sw.ElapsedMilliseconds} ms, height={layoutRoot.Height:F0}, lineBoxes={lineBoxCount}, images={imageCount}");
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                // Log instead of swallowing: a failed layout would otherwise show as a
+                // blank canvas with no trace to diagnose it.
+                TraceLine($"measure #{_measureCount}: layout failed: {ex.Message}");
+            }
         }
 
         var desiredHeight = GetDesiredHeight();
@@ -507,7 +507,10 @@ public partial class HtmlViewer : SKCanvasView
                     TraceLine($"paint #{_paintCount}(width={currentWidth:F0}): parse+layout {sw.ElapsedMilliseconds} ms, height={GetDesiredHeight():F0}");
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                TraceLine($"paint #{_paintCount}: layout failed: {ex.Message}");
+            }
         }
 
         // Always render - either with existing layout or clear canvas
@@ -561,12 +564,11 @@ public partial class HtmlViewer : SKCanvasView
         if (_layoutRoot == null)
             return;
 
-        _renderLineImageCount = 0;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         RenderNode(canvas, _layoutRoot, 0, 0, depth: 0);
         sw.Stop();
-        if (sw.ElapsedMilliseconds > 50 || _renderLineImageCount > 3)
-            TraceLine($"Render: {sw.ElapsedMilliseconds} ms, imageLinesRendered={_renderLineImageCount}");
+        if (sw.ElapsedMilliseconds > 50)
+            TraceLine($"Render: {sw.ElapsedMilliseconds} ms");
     }
 
     private void RenderNode(SKCanvas canvas, LayoutNode node, double offsetX, double offsetY, int depth)
@@ -762,11 +764,6 @@ public partial class HtmlViewer : SKCanvasView
         if (width <= 0 || height <= 0)
             return x;
 
-        // Diagnostic: log when the X position is unreasonably large (>10000px), so a
-        // broken layout (a node positioned at a garbage X) can be found.
-        if (Math.Abs(x) > 10000)
-            TraceLine($"RenderImageAtBaseline: x={x:F0}, baseline={baseline:F0}, w={width:F0}, h={height:F0}, src='{imageNode.Src}'");
-
         RenderImageNode(canvas, imageNode, x, baseline - height);
         return x + width;
     }
@@ -857,9 +854,6 @@ public partial class HtmlViewer : SKCanvasView
             if (imageMap is not null && text[i] == '\uFFFC' && imageMap.TryGetValue(lineIndex + i, out var span))
             {
                 var imageNode = span.SourceNode!;
-                // Diagnostic: log when the cursor position is unreasonably large (>10000px)
-                if (Math.Abs(cursor) > 10000)
-                    TraceLine($"DrawTextWithImages: cursor={cursor:F0}, imageX={cursor}, imageW={imageNode.ImageWidth:F0}, src='{imageNode.Src}'");
                 cursor = RenderImageAtBaseline(canvas, imageNode, cursor, baseline - (float)span.BaselineOffset);
                 // Advance past the object character: without this the loop redraws the
                 // same image forever (the index never moves), which is exactly the
@@ -1000,11 +994,6 @@ public partial class HtmlViewer : SKCanvasView
         var textWidth = altFont.MeasureText(alt);
         var textX = x + (width - textWidth) / 2;
         var textY = y + height / 2 + (altFont.Metrics.Descent + altFont.Metrics.Ascent) / 2;
-
-        // Diagnostic: log when the coordinates are unreasonably large (>10000px), so a
-        // broken layout (a node positioned at a garbage X) can be found.
-        if (Math.Abs(textX) > 10000 || Math.Abs(textY) > 10000)
-            TraceLine($"DrawImagePlaceholder: x={x:F0}, y={y:F0}, w={width:F0}, h={height:F0}, textX={textX:F0}, textY={textY:F0}, alt='{alt}'");
 
         using var altPaint = new SKPaint
         {
@@ -1184,26 +1173,6 @@ public partial class HtmlViewer : SKCanvasView
             // Map of object character (line index) -> image span, so the span loop can draw
             // the image in place of the object character and skip decorations on it.
             var lineImageMap = BuildLineImageMap(line);
-
-            // Diagnostic: when a line contains an image object character, log how many
-            // times this line is being rendered, its X offset, its text length and the total
-            // number of object characters in it. A line being drawn at a huge X (the cause
-            // of the cursor marching to X=10000+) means either the line is rendered many
-            // times (count grows) or a single line's text holds a huge run of object chars
-            // (objectCount grows). This distinguishes the two without dumping the text.
-            if (lineImageMap is not null && lineImageMap.Count > 0)
-            {
-                _renderLineImageCount++;
-                var objectCount = 0;
-                foreach (var c in line.Text)
-                    if (c == '\uFFFC')
-                        objectCount++;
-                // Log every call (not just first 8): the hang means the same line is
-                // rendered many times, and we need to see the x argument (offsetX + lineBox.X)
-                // for each call to distinguish "one call with huge x" from "many calls with
-                // increasing x".
-                TraceLine($"RenderLine #img{_renderLineImageCount}: x={x:F0}, y={y:F0}, lineX={line.X:F0}, lineW={line.Width:F0}, textLen={line.Text.Length}, spans={line.StyleSpans.Count}, imgMap={lineImageMap.Count}, objectChars={objectCount}");
-            }
 
             // Render text with per-span styling using StyleSpans
             if (line.StyleSpans.Count > 0)
