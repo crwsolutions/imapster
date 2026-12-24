@@ -559,5 +559,37 @@ public class TableLayoutTests
             $"Cell with text and &nbsp; should have positive height, got {cell.Height}");
     }
 
+    [Fact]
+    public void Layout_FullWidthBlockChildInCenteredPaddedCell_IsNotDoubleOffset()
+    {
+        // A full-width block child inside a padded, text-align: center cell must sit at the
+        // content inset only: comparing its width against the cell's border-box width (which
+        // includes the padding) shifted it right by the padding a second time, pushing the
+        // content past the cell's right edge.
+        var html = @"
+            <table>
+                <tr>
+                    <td align=""center"" style=""padding:20px; width:400px"">
+                        <table width=""100%""><tr><td>inner</td></tr></table>
+                    </td>
+                </tr>
+            </table>";
+
+        // Act
+        var htmlRoot = _htmlParser.Parse(html);
+        var layoutRoot = _layoutEngine.Layout(htmlRoot, 800);
+
+        // Assert
+        var cell = layoutRoot.Children[0].Children[0].Children[0].Children[0];
+        var innerTable = cell.Children[0];
+
+        // X is the padding inset (20), not inset + centering offset
+        Assert.Equal(20, innerTable.X, 0.01);
+        // The inner table fills the content width and stays inside the cell
+        Assert.Equal(360, innerTable.Width, 0.01);
+        Assert.True(innerTable.X + innerTable.Width <= cell.Width + 0.01,
+            $"Inner table ({innerTable.X} + {innerTable.Width}) overflows the cell ({cell.Width})");
+    }
+
     #endregion
 }

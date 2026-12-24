@@ -878,7 +878,6 @@ public sealed class LayoutEngine
         node.LineBoxes.Clear();
 
         var innerWidth = ResolveInnerWidth(node, availableWidth);
-        var contentWidth = node.Width;
 
         // Lay out the children in document order. Block children are laid out as they are
         // encountered; consecutive inline children are grouped into runs so that inline
@@ -959,7 +958,7 @@ public sealed class LayoutEngine
             }
 
             // Position the child element (inside the node's border and padding)
-            child.X = insetX + CalculateBlockChildXPosition(node, child, contentWidth);
+            child.X = insetX + CalculateBlockChildXPosition(node, child, innerWidth);
             child.Y = currentY + child.MarginTop;
             currentY += child.Height + child.MarginTop + child.MarginBottom;
             totalHeight += child.Height + child.MarginTop + child.MarginBottom;
@@ -1665,20 +1664,22 @@ public sealed class LayoutEngine
     /// <summary>
     /// Calculates the X position for a block child based on parent's text alignment.
     /// </summary>
-    private double CalculateBlockChildXPosition(LayoutNode parent, LayoutNode child, double contentWidth)
+    private double CalculateBlockChildXPosition(LayoutNode parent, LayoutNode child, double innerWidth)
     {
         // A right float sits at the line's end edge. Left floats start at the line start
         // (X = 0). Floats still stack vertically here: siblings do not flow beside them,
         // which keeps the single-pass layout intact.
-        if (child.Float == Imapster.HtmlViewer.Parsing.CssFloat.Right && child.Width < contentWidth)
+        if (child.Float == Imapster.HtmlViewer.Parsing.CssFloat.Right && child.Width < innerWidth)
         {
-            return contentWidth - child.Width;
+            return innerWidth - child.Width;
         }
 
-        // If parent has text-align: center, center the block child
-        if (parent.TextAlign == Imapster.HtmlViewer.Parsing.TextAlignment.Center && child.Width < contentWidth)
+        // If parent has text-align: center, center the block child. Compare against the
+        // content width the child was laid out in: a full-width child must not be shifted
+        // by half of the parent's padding and borders.
+        if (parent.TextAlign == Imapster.HtmlViewer.Parsing.TextAlignment.Center && child.Width < innerWidth)
         {
-            return (contentWidth - child.Width) / 2;
+            return (innerWidth - child.Width) / 2;
         }
         
         // Block elements typically start at X=0 relative to their containing block
