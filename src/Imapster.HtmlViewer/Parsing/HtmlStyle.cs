@@ -9,6 +9,11 @@ public sealed class HtmlStyle
     public string? FontFamily { get; set; }
     public double FontSize { get; set; } = 16; // Default 16px
     public bool FontWeightBold { get; set; }
+    /// <summary>
+    /// Whether a font-weight declaration was written for this element, so element defaults
+    /// (bold headings, b/strong) yield to an explicit value such as 'font-weight: normal'.
+    /// </summary>
+    public bool FontWeightBoldSet { get; set; }
     public bool FontStyleItalic { get; set; }
     public bool FontStrikeThrough { get; set; }
     public bool FontUnderline { get; set; }
@@ -23,6 +28,20 @@ public sealed class HtmlStyle
     /// </summary>
     public bool TextDecorationSet { get; set; }
     public TextAlignment TextAlign { get; set; } = TextAlignment.Left;
+    /// <summary>
+    /// Whether a text-align declaration was written for this element (style attribute or
+    /// stylesheet rule). 'inherit' does not count: it means "take the parent's value", which
+    /// is what an element without any declaration does anyway.
+    /// </summary>
+    public bool TextAlignSet { get; set; }
+    /// <summary>
+    /// Whether <see cref="TextAlign"} comes from a deprecated presentational source (the
+    /// 'align' attribute or the center element) rather than CSS. Browsers give such alignment
+    /// the '-webkit-center' behaviour: it centers the element's own content but resolves to
+    /// 'start' at a table boundary, so a layout table nested in a centered cell never leaks
+    /// the centering into its text.
+    /// </summary>
+    public bool TextAlignFromAttribute { get; set; }
     public string? TextTransform { get; set; }
     public bool TextIndentSet { get; set; }
     public double TextIndent { get; set; }
@@ -44,6 +63,13 @@ public sealed class HtmlStyle
     public bool MarginLeftSet { get; set; }
     public double MarginLeft { get; set; }
 
+    /// <summary>
+    /// Whether the left/right margin was declared as 'auto' (e.g. the 'margin: 0 auto'
+    /// shorthand that centres a fixed-width layout table in its containing block).
+    /// </summary>
+    public bool MarginLeftAuto { get; set; }
+    public bool MarginRightAuto { get; set; }
+
     public bool PaddingTopSet { get; set; }
     public double PaddingTop { get; set; }
     public bool PaddingRightSet { get; set; }
@@ -55,6 +81,13 @@ public sealed class HtmlStyle
 
     public bool WidthSet { get; set; }
     public double Width { get; set; }
+
+    /// <summary>
+    /// Percentage width ('width: 100%'), resolved by the layout engine against the available
+    /// width. Wins over <see cref="Width"/> when both were declared: the last declaration in
+    /// the style attribute is the one that counts, and only this property can represent it.
+    /// </summary>
+    public double? WidthPercent { get; set; }
     public bool HeightSet { get; set; }
     public double Height { get; set; }
 
@@ -125,6 +158,7 @@ public sealed class HtmlStyle
             // background-color is not inherited: only an element's own style/bgcolor applies.
             if (parent.TextDecorationSet) { result.TextDecorationSet = true; result.TextDecoration = parent.TextDecoration; }
             result.TextAlign = parent.TextAlign;
+            if (parent.TextAlignFromAttribute) result.TextAlignFromAttribute = true;
             if (parent.TextTransform is not null) result.TextTransform = parent.TextTransform;
             if (parent.TextIndentSet) { result.TextIndentSet = true; result.TextIndent = parent.TextIndent; }
             if (parent.LetterSpacingSet) { result.LetterSpacingSet = true; result.LetterSpacing = parent.LetterSpacing; }
@@ -136,14 +170,19 @@ public sealed class HtmlStyle
 
         if (FontFamily is not null) result.FontFamily = FontFamily;
         if (FontSize != 16) result.FontSize = FontSize;
-        if (FontWeightBold) result.FontWeightBold = true;
+        if (FontWeightBoldSet) result.FontWeightBold = FontWeightBold;
+        else if (FontWeightBold) result.FontWeightBold = true;
         if (FontStyleItalic) result.FontStyleItalic = true;
         if (FontStrikeThrough) result.FontStrikeThrough = true;
         if (FontUnderline) result.FontUnderline = true;
         if (Color is not null) result.Color = Color;
         if (BackgroundColor is not null) result.BackgroundColor = BackgroundColor;
         if (TextDecorationSet) { result.TextDecorationSet = true; result.TextDecoration = TextDecoration; }
-        if (TextAlign != TextAlignment.Left) result.TextAlign = TextAlign;
+        // An element's own alignment source (a CSS declaration or the align attribute /
+        // center element) wins over the inherited value - including an explicit 'left'
+        // under a centered parent, which is how emails reset a centered layout cell.
+        if (TextAlignSet || TextAlignFromAttribute) result.TextAlign = TextAlign;
+        if (TextAlignFromAttribute) result.TextAlignFromAttribute = true;
         if (TextTransform is not null) result.TextTransform = TextTransform;
         if (TextIndentSet) { result.TextIndentSet = true; result.TextIndent = TextIndent; }
         if (LetterSpacingSet) { result.LetterSpacingSet = true; result.LetterSpacing = LetterSpacing; }
@@ -151,11 +190,14 @@ public sealed class HtmlStyle
         if (MarginRightSet) { result.MarginRightSet = true; result.MarginRight = MarginRight; }
         if (MarginBottomSet) { result.MarginBottomSet = true; result.MarginBottom = MarginBottom; }
         if (MarginLeftSet) { result.MarginLeftSet = true; result.MarginLeft = MarginLeft; }
+        if (MarginLeftAuto) result.MarginLeftAuto = true;
+        if (MarginRightAuto) result.MarginRightAuto = true;
         if (PaddingTopSet) { result.PaddingTopSet = true; result.PaddingTop = PaddingTop; }
         if (PaddingRightSet) { result.PaddingRightSet = true; result.PaddingRight = PaddingRight; }
         if (PaddingBottomSet) { result.PaddingBottomSet = true; result.PaddingBottom = PaddingBottom; }
         if (PaddingLeftSet) { result.PaddingLeftSet = true; result.PaddingLeft = PaddingLeft; }
         if (WidthSet) { result.WidthSet = true; result.Width = Width; }
+        if (WidthPercent is not null) result.WidthPercent = WidthPercent;
         if (HeightSet) { result.HeightSet = true; result.Height = Height; }
         if (BorderTopWidthSet) { result.BorderTopWidthSet = true; result.BorderTopWidth = BorderTopWidth; result.BorderTopColor = BorderTopColor; }
         if (BorderRightWidthSet) { result.BorderRightWidthSet = true; result.BorderRightWidth = BorderRightWidth; result.BorderRightColor = BorderRightColor; }

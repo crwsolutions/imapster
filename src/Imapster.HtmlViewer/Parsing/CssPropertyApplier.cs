@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Imapster.HtmlViewer.Parsing;
 
 /// <summary>
@@ -27,7 +29,10 @@ public static class CssPropertyApplier
                 break;
 
             case "font-weight":
-                style.FontWeightBold = propertyValue is "bold" or "700" or "800" or "900";
+                // 600 (semibold) counts as bold: emails use it for headings (e.g. the App
+                // Store review email's "App Version") and browsers render it bold-ish.
+                style.FontWeightBold = propertyValue is "bold" or "600" or "700" or "800" or "900";
+                style.FontWeightBoldSet = true;
                 break;
 
             case "font-style":
@@ -58,13 +63,21 @@ public static class CssPropertyApplier
                 break;
 
             case "text-align":
-                style.TextAlign = propertyValue switch
+                // 'inherit' (and unknown values) leave the element without its own
+                // declaration: text-align inherits by default, so 'inherit' is a no-op here.
+                var alignment = propertyValue switch
                 {
                     "right" => TextAlignment.Right,
                     "center" => TextAlignment.Center,
                     "justify" => TextAlignment.Justify,
-                    _ => TextAlignment.Left
+                    "left" => TextAlignment.Left,
+                    _ => (TextAlignment?)null
                 };
+                if (alignment is { } resolved)
+                {
+                    style.TextAlign = resolved;
+                    style.TextAlignSet = true;
+                }
                 break;
 
             case "text-transform":
@@ -95,6 +108,7 @@ public static class CssPropertyApplier
             case "margin-right":
                 style.MarginRightSet = true;
                 style.MarginRight = propertyValue.ParseLength();
+                style.MarginRightAuto = propertyValue.Equals("auto", StringComparison.OrdinalIgnoreCase);
                 break;
 
             case "margin-bottom":
@@ -105,6 +119,7 @@ public static class CssPropertyApplier
             case "margin-left":
                 style.MarginLeftSet = true;
                 style.MarginLeft = propertyValue.ParseLength();
+                style.MarginLeftAuto = propertyValue.Equals("auto", StringComparison.OrdinalIgnoreCase);
                 break;
 
             case "padding":
@@ -136,10 +151,19 @@ public static class CssPropertyApplier
                 break;
 
             case "width":
-                if (propertyValue != "auto" && !propertyValue.EndsWith("%", StringComparison.OrdinalIgnoreCase))
+                if (propertyValue.EndsWith("%", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Percentage widths are resolved by the layout engine against the
+                    // available width; they win over an earlier fixed width in the same
+                    // declaration list (the last declaration is the one that counts).
+                    if (TryParsePercentage(propertyValue, out var percent))
+                        style.WidthPercent = Math.Clamp(percent, 0, 100);
+                }
+                else if (propertyValue != "auto")
                 {
                     style.WidthSet = true;
                     style.Width = propertyValue.ParseLength();
+                    style.WidthPercent = null;
                 }
                 break;
 
@@ -306,7 +330,15 @@ public static class CssPropertyApplier
             style.MarginRightSet = true; style.MarginRight = right.ParseLength();
             style.MarginBottomSet = true; style.MarginBottom = bottom.ParseLength();
             style.MarginLeftSet = true; style.MarginLeft = left.ParseLength();
+            style.MarginLeftAuto = left.Equals("auto", StringComparison.OrdinalIgnoreCase);
+            style.MarginRightAuto = right.Equals("auto", StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    private static bool TryParsePercentage(string value, out double percent)
+    {
+        var number = value.TrimEnd('%').Trim();
+        return double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out percent);
     }
 
     /// <summary>

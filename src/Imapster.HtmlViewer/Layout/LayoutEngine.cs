@@ -557,6 +557,21 @@ public sealed class LayoutEngine
         var style = htmlNode.Style ?? new HtmlStyle();
         var mergedStyle = style.MergeWith(parentStyle);
 
+        // Presentational alignment (the align attribute, the center element) centers the
+        // element's own content, but browsers resolve it to 'start' at a table boundary: a
+        // layout table nested in a centered cell must not leak the centering into its text
+        // (the App Store review email centers its 600px column, not the paragraphs in it).
+        if (parentStyle?.TextAlignFromAttribute == true &&
+            !style.TextAlignSet &&
+            !style.TextAlignFromAttribute &&
+            htmlNode.Type is HtmlElementType.Table or HtmlElementType.TableHeader or HtmlElementType.TableBody
+                         or HtmlElementType.TableFooter or HtmlElementType.TableRow
+                         or HtmlElementType.TableCell or HtmlElementType.TableHeaderCell)
+        {
+            mergedStyle.TextAlign = Parsing.TextAlignment.Left;
+            mergedStyle.TextAlignFromAttribute = false;
+        }
+
         // Blockification of the marketing-email CTA pattern: an inline element that wraps a
         // block-level element (<a><table>...</table></a>) is laid out as a block, so the wrapped
         // table joins the containing flow and contributes its height. Left inline, the table is
@@ -613,8 +628,17 @@ public sealed class LayoutEngine
             BorderBottomColor = mergedStyle.BorderBottomColor,
             Width = mergedStyle.WidthSet ? mergedStyle.Width : 0,
             WidthSet = mergedStyle.WidthSet,
+            MarginLeftAuto = mergedStyle.MarginLeftAuto,
+            MarginRightAuto = mergedStyle.MarginRightAuto,
             Float = mergedStyle.Float
         };
+
+        // A percentage width resolves against the available width this node is laid out in.
+        if (mergedStyle.WidthPercent is { } widthPercent)
+        {
+            layoutNode.Width = availableWidth * (widthPercent / 100.0);
+            layoutNode.WidthSet = true;
+        }
 
         // When the CSS width is not set, fall back to the legacy HTML width attribute,
         // which is commonly used on tables in marketing emails (e.g. <table width="640">).
@@ -957,8 +981,10 @@ public sealed class LayoutEngine
                 LayoutBlockNode(child, innerWidth);
             }
 
-            // Position the child element (inside the node's border and padding)
-            child.X = insetX + CalculateBlockChildXPosition(node, child, innerWidth);
+            // Position the child element (inside the node's border and padding, offset by
+            // its left margin: the content width already excludes the horizontal margins,
+            // so without this offset a margined block hugs the container's left edge).
+            child.X = insetX + child.MarginLeft + CalculateBlockChildXPosition(node, child, innerWidth);
             child.Y = currentY + child.MarginTop;
             currentY += child.Height + child.MarginTop + child.MarginBottom;
             totalHeight += child.Height + child.MarginTop + child.MarginBottom;
@@ -1672,6 +1698,13 @@ public sealed class LayoutEngine
         if (child.Float == Imapster.HtmlViewer.Parsing.CssFloat.Right && child.Width < innerWidth)
         {
             return innerWidth - child.Width;
+        }
+
+        // 'margin: <top> auto <bottom>' centres a block child narrower than its containing
+        // block: the classic centered layout table of marketing emails.
+        if (child.MarginLeftAuto && child.MarginRightAuto && child.Width < innerWidth)
+        {
+            return (innerWidth - child.Width) / 2;
         }
 
         // If parent has text-align: center, center the block child. Compare against the

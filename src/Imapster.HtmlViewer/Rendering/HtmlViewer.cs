@@ -1056,10 +1056,54 @@ public partial class HtmlViewer : SKCanvasView
         var key = new FontStyleKey(family, weight, slant);
         if (!_typefaceCache.TryGetValue(key, out var typeface))
         {
-            typeface = SKTypeface.FromFamilyName(family, weight, SKFontStyleWidth.Normal, slant);
+            typeface = ResolveTypeface(family, weight, slant);
             _typefaceCache[key] = typeface;
         }
         return typeface;
+    }
+
+    /// <summary>
+    /// Resolves a typeface for a font-family value, keeping the requested weight and slant.
+    /// A name Skia knows gets the style directly. Email font stacks ("system, -apple-system,
+    /// 'Segoe UI', sans-serif") are not one family: Skia then falls back to the default family
+    /// and silently drops the requested style, which drew bold and italic text of such emails
+    /// at normal weight. Those stacks are tried family by family; when none resolves, the
+    /// default family is used with the requested style.
+    /// </summary>
+    internal static SKTypeface ResolveTypeface(string family, SKFontStyleWeight weight, SKFontStyleSlant slant)
+    {
+        var direct = SKTypeface.FromFamilyName(family, weight, SKFontStyleWidth.Normal, slant);
+        if (HasStyle(direct, weight, slant))
+            return direct;
+
+        using (direct)
+        {
+            foreach (var name in SplitFamilyStack(family))
+            {
+                var candidate = SKTypeface.FromFamilyName(name, weight, SKFontStyleWidth.Normal, slant);
+                if (candidate.FamilyName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    return candidate;
+                candidate.Dispose();
+            }
+
+            // No family of the stack exists on this system: take the default family, whose
+            // name Skia does know, so the requested weight and slant survive the lookup.
+            var fallback = SKTypeface.FromFamilyName(SKTypeface.Default.FamilyName, weight, SKFontStyleWidth.Normal, slant);
+            return HasStyle(fallback, weight, slant) ? fallback : SKTypeface.Default;
+        }
+    }
+
+    private static bool HasStyle(SKTypeface typeface, SKFontStyleWeight weight, SKFontStyleSlant slant)
+        => typeface.FontStyle.Weight == (int)weight && typeface.FontStyle.Slant == slant;
+
+    private static IEnumerable<string> SplitFamilyStack(string family)
+    {
+        foreach (var part in family.Split(','))
+        {
+            var name = part.Trim().Trim('\'', '"');
+            if (name.Length > 0)
+                yield return name;
+        }
     }
 
     /// <summary>

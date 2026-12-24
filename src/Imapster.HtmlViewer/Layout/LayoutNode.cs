@@ -54,6 +54,14 @@ public sealed class LayoutNode
     public double MarginLeft { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the left/right margin was declared as 'auto'. A block child
+    /// narrower than its containing block with auto left and right margins is centred in it
+    /// (the 'margin: 0 auto' pattern that centres fixed-width layout tables in emails).
+    /// </summary>
+    public bool MarginLeftAuto { get; set; }
+    public bool MarginRightAuto { get; set; }
+
+    /// <summary>
     /// Gets or sets the right margin.
     /// </summary>
     public double MarginRight { get; set; }

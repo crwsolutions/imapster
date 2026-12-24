@@ -124,7 +124,16 @@ public sealed class HtmlParser
                 node.Style.TextDecoration = TextDecoration.Underline;
                 break;
             case HtmlElementType.Center:
+                // The center element behaves like the align attribute: it centers its own
+                // content, but the alignment does not cross into nested tables.
                 node.Style.TextAlign = TextAlignment.Center;
+                node.Style.TextAlignFromAttribute = true;
+                break;
+            case HtmlElementType.Heading:
+                // UA stylesheet default: headings render bold, unless the element declares
+                // its own font-weight.
+                if (!node.Style.FontWeightBoldSet)
+                    node.Style.FontWeightBold = true;
                 break;
         }
 
@@ -275,11 +284,12 @@ public sealed class HtmlParser
         if (!AlignValues.TryGetValue(alignAttr, out var alignment))
             return;
 
-        // Unknown values are ignored, and align only applies while text-align is still
-        // at its default, so an explicit style attribute value is never overridden.
-        if (style.TextAlign == TextAlignment.Left)
+        // Unknown values are ignored, and align only applies while no text-align was
+        // declared (style attribute or stylesheet), so an explicit value is never overridden.
+        if (!style.TextAlignSet)
         {
             style.TextAlign = alignment;
+            style.TextAlignFromAttribute = true;
         }
     }
 
