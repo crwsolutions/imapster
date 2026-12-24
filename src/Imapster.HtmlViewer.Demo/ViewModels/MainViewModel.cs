@@ -5,7 +5,11 @@ namespace Imapster.HtmlViewer.Demo.ViewModels;
 public partial class MainViewModel : ObservableObject
 {
     [ObservableProperty]
-    private string _html =
+    private string _html = TryLoadShowcaseHtml() ?? DefaultHtml;
+
+    private const string ShowcaseFileName = "showcase.html";
+
+    private const string DefaultHtml =
         """
         <html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"></head><body dir="auto"><div><br></div><div><br></div><div><br></div><div><br></div><div id="composer_signature"><div style="font-size:14px;color:#909090" dir="auto">Verzonden vanaf mijn Galaxy</div></div><div><br></div><div><br></div><div align="left" dir="auto" style="font-size:100%;color:#000000"><div>-------- Oorspronkelijk bericht --------</div><div>Van: Nikki &lt;contributie@nikki.nl&gt; </div><div>Datum: 06-10-2026  09:11  (GMT+01:00) </div><div>Aan: dzs@annegitte.nl </div><div>Onderwerp: Uw volgende betaling staat klaar </div><div><br></div></div><p><span style="font-size: small;">Uw aankomende betaaltermijn voor DZS NECK</span></p>
         <table border="0" cellpadding="0" cellspacing="0" style="background-color:#f6f6f6; border-collapse:separate; mso-table-lspace:0pt; mso-table-rspace:0pt; width:100%" class="body">
@@ -111,4 +115,39 @@ public partial class MainViewModel : ObservableObject
         </table>
         <p>&nbsp;</p></body></html>
         """;
+
+    private static string? TryLoadShowcaseHtml()
+    {
+        try
+        {
+            foreach (var directory in CandidateDirectories())
+            {
+                var path = Path.Combine(directory, ShowcaseFileName);
+                if (File.Exists(path))
+                {
+                    return File.ReadAllText(path);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Unreadable showcase file: fall back to the built-in sample.
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> CandidateDirectories()
+    {
+        yield return Directory.GetCurrentDirectory();
+
+        // Walk up from the output folder so the demo finds showcase.html in
+        // the project directory no matter how the app was started.
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var depth = 0; directory is not null && depth < 10; depth++)
+        {
+            yield return directory.FullName;
+            directory = directory.Parent;
+        }
+    }
 }
