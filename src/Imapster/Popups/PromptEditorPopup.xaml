@@ -52,18 +52,16 @@
                 </VerticalStackLayout>
 
                 <!-- Buttons -->
-                <StackLayout Grid.Row="1" Grid.Column="1" Orientation="Horizontal" HorizontalOptions="Center" Spacing="10" Margin="0,20,0,0">
+                <HorizontalStackLayout Grid.Row="1" Grid.Column="1" HorizontalOptions="Center" Spacing="10" Margin="0,20,0,0">
                     <Button Text="Reset to Default" 
                         Command="{Binding ResetToDefaultCommand}"
-                        BackgroundColor="{StaticResource Gray600}"
-                        TextColor="White"
+                        Style="{StaticResource NeutralButton}"
                         WidthRequest="150" />
                     <Button Text="Save" 
                         Command="{Binding SaveCommand}"
-                        BackgroundColor="Green"
-                        TextColor="White"
+                        Style="{StaticResource SuccessButton}"
                         WidthRequest="150" />
-                </StackLayout>
+                </HorizontalStackLayout>
             </Grid>
         </VerticalStackLayout>
     </ScrollView>

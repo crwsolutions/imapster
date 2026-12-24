@@ -17,7 +17,6 @@
         
         <Button Text="Close" 
                 Clicked="OnCloseClicked" 
-                BackgroundColor="Gray" 
-                TextColor="White" />
+                Style="{StaticResource NeutralButton}" />
     </VerticalStackLayout>
 </toolkit:Popup>

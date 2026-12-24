@@ -11,6 +11,8 @@
     <Color x:Key="Secondary">#CCFBF1</Color>
     <Color x:Key="SecondaryDarkText">#0F766E</Color>
     <Color x:Key="Tertiary">#F97316</Color>
+    <Color x:Key="Danger">#B91C1C</Color>
+    <Color x:Key="Success">#15803D</Color>
 
     <Color x:Key="White">White</Color>
     <Color x:Key="Black">Black</Color>

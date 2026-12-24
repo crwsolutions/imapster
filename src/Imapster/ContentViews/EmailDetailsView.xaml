@@ -41,13 +41,13 @@
                         <local:GlyphOnlyButton Grid.Row="0" Grid.Column="2" Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyAddressCommand}"
                             CommandParameter="From" b:CursorBehavior.Cursor="Hand"
-                            WidthRequest="28" HeightRequest="28" Margin="8,0,0,0" />
+                            Margin="8,0,0,0" />
                         <Label Grid.Row="1" Text="To:" Margin="0,4,0,0" />
                         <Label Grid.Row="1" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.To}" Margin="5,4,0,0" />
                         <local:GlyphOnlyButton Grid.Row="1" Grid.Column="2" Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyAddressCommand}"
                             CommandParameter="To" b:CursorBehavior.Cursor="Hand"
-                            WidthRequest="28" HeightRequest="28" Margin="8,0,0,0" />
+                            Margin="8,0,0,0" />
 
                         <!-- Cc row: visible only when there is a Cc -->
                         <Label Grid.Row="2" Text="Cc:" Margin="0,4,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasCc}" />
@@ -55,7 +55,7 @@
                         <local:GlyphOnlyButton Grid.Row="2" Grid.Column="2" Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyAddressCommand}"
                             CommandParameter="Cc" b:CursorBehavior.Cursor="Hand"
-                            WidthRequest="28" HeightRequest="28" Margin="8,0,0,0"
+                            Margin="8,0,0,0"
                             IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasCc}" />
 
                         <!-- Bcc row: visible only when there is a Bcc -->
@@ -64,13 +64,13 @@
                         <local:GlyphOnlyButton Grid.Row="3" Grid.Column="2" Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyAddressCommand}"
                             CommandParameter="Bcc" b:CursorBehavior.Cursor="Hand"
-                            WidthRequest="28" HeightRequest="28" Margin="8,0,0,0"
+                            Margin="8,0,0,0"
                             IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasBcc}" />
                     </Grid>
 
                     <HorizontalStackLayout Grid.Column="1" Grid.Row="0" Spacing="8" VerticalOptions="End">
-                        <Button x:Name="ToggleFromButton" Text="Gegevens" Clicked="ToggleFromButtonClicked" BackgroundColor="{StaticResource Primary}" TextColor="White" CornerRadius="14" WidthRequest="100" HeightRequest="28" />
-                        <Button x:Name="ToggleAuthButton" Text="Auth" Clicked="ToggleAuthButtonClicked" BackgroundColor="{StaticResource Primary}" TextColor="White" CornerRadius="14" WidthRequest="80" HeightRequest="28" />
+                        <Button x:Name="ToggleFromButton" Text="Gegevens" Clicked="ToggleFromButtonClicked" BackgroundColor="{StaticResource Primary}" TextColor="White" CornerRadius="6" WidthRequest="100" />
+                        <Button x:Name="ToggleAuthButton" Text="Auth" Clicked="ToggleAuthButtonClicked" BackgroundColor="{StaticResource Primary}" TextColor="White" CornerRadius="6" WidthRequest="80" />
                     </HorizontalStackLayout>
 
                     <local:ToggleSwitchView Grid.Row="0" Grid.Column="2" VerticalOptions="End" LeftText="HTML" RightText="RAW" Margin="0,0,0,6" Toggled="ToggleSwitchView_Toggled" />
@@ -118,12 +118,11 @@
                     <Button Grid.Column="1" Text="Archive all" 
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAllAttachmentsCommand}"
                             IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                            WidthRequest="110"
-                            HeightRequest="30" />
+                            WidthRequest="110" />
                     <local:GlyphOnlyButton Grid.Column="2" Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyRawBodyCommand}"
                             b:CursorBehavior.Cursor="Hand"
-                            WidthRequest="28" HeightRequest="28" Margin="8,0,0,0" />
+                            Margin="8,0,0,0" />
                 </Grid>
                 <CollectionView ItemsSource="{Binding Source={x:Reference ThisView}, Path=Email.AttachmentList, Mode=OneWay}" Margin="0,0,0,10">
                     <CollectionView.ItemTemplate>
@@ -135,14 +134,12 @@
                                             Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAttachmentCommand}"
                                             CommandParameter="{Binding .}"
                                             IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                                            WidthRequest="80"
-                                            HeightRequest="30" />
+                                            WidthRequest="80" />
                                     <Button Text="Open" Grid.Column="2" 
                                             Command="{Binding Source={x:Reference ThisView}, Path=Email.OpenAttachmentCommand}"
                                             CommandParameter="{Binding .}"
                                             IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                                            WidthRequest="80"
-                                            HeightRequest="30" />
+                                            WidthRequest="80" />
                                 </Grid>
                             </Border>
                         </DataTemplate>
@@ -190,12 +187,12 @@
                 <HorizontalStackLayout Spacing="10" Margin="0,10,0,0">
                     <local:GlyphMaterialButton Text="Redo AI" Glyph="&#xf2f9;"
                         Command="{Binding Source={x:Reference ThisView}, Path=Email.RedoAiClassificationCommand}"
-                        BackgroundColor="Blue" 
+                        Background="{StaticResource Primary}" 
                         TextColor="White" 
                         WidthRequest="150" />
                     <local:GlyphMaterialButton Text="Re-fetch" Glyph="&#xf0ed;"
                         Command="{Binding Source={x:Reference ThisView}, Path= Email.ReFetchEmailCommand}"
-                        BackgroundColor="Orange" 
+                        Background="{StaticResource Tertiary}" 
                         TextColor="White" 
                         WidthRequest="150" />
                 </HorizontalStackLayout>

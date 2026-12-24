@@ -27,7 +27,7 @@
         <!-- Toolbar with account management and actions -->
         <HorizontalStackLayout Spacing="12">
             <Button Text="+" FontFamily="FontAwesomeSolid" VerticalOptions="Center"
-                    Command="{Binding AddAccountCommand}" HeightRequest="48" />
+                    Command="{Binding AddAccountCommand}" />
             <Picker WidthRequest="200" 
                     ItemsSource="{Binding Accounts}"
                     SelectedItem="{Binding SelectedAccount}"
@@ -38,8 +38,8 @@
             <cv:GlyphMaterialButton Glyph="&#xf01e;" Text="Refresh"  VerticalOptions="Center" Command="{Binding RefreshCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="150"/>
             <cv:GlyphMaterialButton Glyph="&#xf544;" Text="Classify" FontFamily="FontAwesomeSolid" VerticalOptions="Center" Command="{Binding AiCommand}" Background="{StaticResource Primary}" WidthRequest="150"/>
             <cv:GlyphOnlyButton Glyph="&#xf013;" VerticalOptions="Center" Command="{Binding EditPromptCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="50" />
-            <cv:GlyphOnlyButton Glyph="&#xf2ed;" VerticalOptions="Center" Command="{Binding TrashCommand}" Background="DarkRed" WidthRequest="50"/>
-            <cv:GlyphOnlyButton Glyph="&#xf56e;" VerticalOptions="Center" Command="{Binding MoveCommand}" Background="DarkGreen" WidthRequest="50" />
+            <cv:GlyphOnlyButton Glyph="&#xf2ed;" VerticalOptions="Center" Command="{Binding TrashCommand}" Background="{StaticResource Danger}" WidthRequest="50"/>
+            <cv:GlyphOnlyButton Glyph="&#xf56e;" VerticalOptions="Center" Command="{Binding MoveCommand}" Background="{StaticResource Success}" WidthRequest="50" />
             <Entry  Placeholder="Search emails..." Text="{Binding SearchText}" HeightRequest="42" WidthRequest="400" />
         </HorizontalStackLayout>
 

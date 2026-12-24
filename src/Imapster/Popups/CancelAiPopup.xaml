@@ -16,8 +16,7 @@
                 <ActivityIndicator IsRunning="True" Color="White" />
                 <Button Text="Cancel"
                         Command="{Binding CancelCommand}"
-                        BackgroundColor="Red"
-                        TextColor="White"
+                        Style="{StaticResource DangerButton}"
                         WidthRequest="100" />
             </HorizontalStackLayout>
         </VerticalStackLayout>

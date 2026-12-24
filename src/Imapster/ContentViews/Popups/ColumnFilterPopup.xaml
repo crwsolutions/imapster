@@ -12,6 +12,6 @@
             <VerticalStackLayout x:Name="FilterItemsLayout" />
         </ScrollView>
         
-        <Button Text="Apply" Clicked="OnApplyClicked" BackgroundColor="Blue" TextColor="White" Grid.Row="2" />
+        <Button Text="Apply" Clicked="OnApplyClicked" Style="{StaticResource SuccessButton}" Grid.Row="2" />
     </Grid>
 </toolkit:Popup>
