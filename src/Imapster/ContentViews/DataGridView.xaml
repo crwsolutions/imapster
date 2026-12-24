@@ -9,10 +9,10 @@
             <!-- buttons -->
             <Grid Background="{StaticResource Gray600}">
                 <HorizontalStackLayout Spacing="8" Margin="8" HorizontalOptions="End">
-                    <Button Text="Clear selection" Clicked="OnClearSelectionTapped" />
-                    <Button Text="Select all" Clicked="OnSelectAllTapped" />
-                    <Button x:Name="ClearFilterButton" Text="Clear filter" Clicked="OnClearFilterTapped" IsEnabled="False" />
-                    <Button x:Name="ClearSortButton" Text="Clear sort" Clicked="OnClearSortTapped" IsEnabled="False" />
+                    <local:GlyphMaterialButton x:Name="ClearSelectionButton" Glyph="&#xf00d;" Text="Clear selection" VerticalOptions="Center" WidthRequest="160" Clicked="OnClearSelectionTapped" Background="{StaticResource PrimaryDark}" IsEnabled="False" />
+                    <local:GlyphMaterialButton x:Name="SelectAllButton" Glyph="&#xf14e;" Text="Select all" VerticalOptions="Center" WidthRequest="140" Clicked="OnSelectAllTapped" Background="{StaticResource Primary}" />
+                    <local:GlyphMaterialButton x:Name="ClearFilterButton" Glyph="&#xf0b0;" Text="Clear filter" VerticalOptions="Center" WidthRequest="140" Clicked="OnClearFilterTapped" Background="{StaticResource PrimaryDark}" IsEnabled="False" />
+                    <local:GlyphMaterialButton x:Name="ClearSortButton" Glyph="&#xf0dc;" Text="Clear sort" VerticalOptions="Center" WidthRequest="140" Clicked="OnClearSortTapped" Background="{StaticResource PrimaryDark}" IsEnabled="False" />
                 </HorizontalStackLayout>
             </Grid>
 

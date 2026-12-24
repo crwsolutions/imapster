@@ -112,6 +112,12 @@ public partial class GlyphOnlyButton : Border
 
     private void MaterialButton_Clicked(object? sender, EventArgs e)
     {
+        // The tap gesture does not honor IsEnabled on all platforms
+        if (!IsEnabled)
+        {
+            return;
+        }
+
         Clicked?.Invoke(this, EventArgs.Empty);
     }
 }

@@ -106,6 +106,12 @@ public partial class GlyphMaterialButton : Border
 
     private void MaterialButton_Clicked(object? sender, EventArgs e)
     {
+        // The tap gesture does not honor IsEnabled on all platforms
+        if (!IsEnabled)
+        {
+            return;
+        }
+
         if (Command != null && Command.CanExecute(CommandParameter))
         {
             Command.Execute(CommandParameter);

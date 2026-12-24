@@ -157,9 +157,21 @@ namespace Imapster.ContentViews
 
         private void UpdateFilterAndSortIndication()
         {
-            // Toolbar buttons are only enabled when something is active
-            ClearSortButton.IsEnabled = HasActiveSort;
-            ClearFilterButton.IsEnabled = HasActiveFilter;
+            UpdateToolbarButtons();
+        }
+
+        private void UpdateToolbarButtons()
+        {
+            // Toolbar buttons are only enabled when the related state exists
+            SetButtonState(ClearSelectionButton, DisplayedItems?.Any(item => item.IsSelected) == true);
+            SetButtonState(ClearFilterButton, HasActiveFilter);
+            SetButtonState(ClearSortButton, HasActiveSort);
+        }
+
+        private static void SetButtonState(GlyphMaterialButton button, bool enabled)
+        {
+            button.IsEnabled = enabled;
+            button.Opacity = enabled ? 1 : 0.5;
         }
 
         private IEnumerable<IDataGridItem> ApplyFilters(IEnumerable<IDataGridItem> source)
@@ -688,6 +700,7 @@ namespace Imapster.ContentViews
 
         private void RaiseSelectionChanged(IDataGridItem? item = null)
         {
+            UpdateToolbarButtons();
             SelectionChanged?.Invoke(this, item);
         }
     }
