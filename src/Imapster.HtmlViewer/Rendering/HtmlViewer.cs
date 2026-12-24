@@ -1243,10 +1243,12 @@ public partial class HtmlViewer : SKCanvasView
                     var spanBaseline = (float)(y + line.Baseline + span.BaselineOffset);
 
                     // Paint the span's box (background, border, corner radius - the CTA-button
-                    // pattern) behind its text: RenderNode paints block backgrounds only, so an
-                    // inline box would otherwise be invisible. The line's own node is skipped:
-                    // its block background was already painted by RenderNode.
-                    if (!ReferenceEquals(sourceNode, node))
+                    // pattern) behind its text: RenderNode paints backgrounds of block nodes
+                    // only, so an inline box would otherwise be invisible. A span sourced from
+                    // the line's own node is skipped only for a block node (its background was
+                    // already painted by RenderNode); an inline node's own box - a CTA link
+                    // rendered through its own line - must be painted here.
+                    if (!ReferenceEquals(sourceNode, node) || node.LayoutType != LayoutType.Block)
                         DrawSpanBox(canvas, sourceNode, spanText, currentX, spanBaseline);
 
                     if (lineImageMap is not null)
