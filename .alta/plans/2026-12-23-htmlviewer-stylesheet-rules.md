@@ -1,6 +1,6 @@
 ---
 title: HtmlViewer - style-blocks werken: hidden filtering + class-based styling
-status: in-progress
+status: done
 created: 2026-12-23
 summary: <style>-blokken worden gelezen en als regels toegepast op de HtmlNode-boom: display:none (ook binnen @media, tegen de echte viewport-breedte) verwijdert elementen (commit 1); daarna matching van element-/class-/id-selectors met lagere prioriteit dan inline styles (commit 2).
 ---
