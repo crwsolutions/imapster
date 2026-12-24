@@ -42,6 +42,10 @@ public static class CssPropertyApplier
                 style.BackgroundColor = propertyValue.ConvertColorToHex();
                 break;
 
+            case "background":
+                ApplyBackgroundShorthand(style, propertyValue);
+                break;
+
             case "text-decoration":
                 style.TextDecorationSet = true;
                 style.TextDecoration = propertyValue switch
@@ -302,6 +306,26 @@ public static class CssPropertyApplier
             style.MarginRightSet = true; style.MarginRight = right.ParseLength();
             style.MarginBottomSet = true; style.MarginBottom = bottom.ParseLength();
             style.MarginLeftSet = true; style.MarginLeft = left.ParseLength();
+        }
+    }
+
+    /// <summary>
+    /// Applies the CSS 'background' shorthand: only a plain colour is understood
+    /// (images, gradients and other keywords are treated as unavailable). Marketing
+    /// emails spell their section fills as <c>background:#fff8e1</c>, which the
+    /// 'background-color' longhand alone never sees. Declarations are applied in
+    /// order, so a later 'background-color' still wins over an earlier shorthand.
+    /// </summary>
+    private static void ApplyBackgroundShorthand(HtmlStyle style, string value)
+    {
+        var tokens = value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var token in tokens)
+        {
+            if (token.ConvertColorToHex() is { } color)
+            {
+                style.BackgroundColor = color;
+                break;
+            }
         }
     }
 

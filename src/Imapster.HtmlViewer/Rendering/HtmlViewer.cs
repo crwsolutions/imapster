@@ -1440,33 +1440,51 @@ public partial class HtmlViewer : SKCanvasView
 
     private void DrawBorders(SKCanvas canvas, double offsetX, double offsetY, LayoutNode node)
     {
-        var x = (float)(offsetX + node.PaddingLeft);
-        var y = (float)(offsetY + node.PaddingTop);
-        var width = (float)(node.ContentWidth);
-        var height = (float)(node.ContentHeight);
+        foreach (var segment in ComputeBorderSegments(offsetX, offsetY, node))
+        {
+            using var paint = new SKPaint { Color = segment.Color.ParseColorString(), StrokeWidth = (float)segment.Stroke, IsAntialias = true };
+            canvas.DrawLine((float)segment.X1, (float)segment.Y1, (float)segment.X2, (float)segment.Y2, paint);
+        }
+    }
+
+    /// <summary>
+    /// Computes the visible border sides as line segments on the border box: CSS
+    /// borders sit at the border-box edge, not around the content box. Each stroke is
+    /// centred on its line, so it is inset by half its width to stay inside the box.
+    /// Sides without width or colour are omitted.
+    /// </summary>
+    internal static List<(double X1, double Y1, double X2, double Y2, string Color, double Stroke)> ComputeBorderSegments(double offsetX, double offsetY, LayoutNode node)
+    {
+        var x = offsetX;
+        var y = offsetY;
+        var width = node.Width;
+        var height = node.Height;
+        var segments = new List<(double, double, double, double, string, double)>();
 
         if (node.BorderLeftWidth > 0 && node.BorderLeftColor is not null)
         {
-            using var paint = new SKPaint { Color = node.BorderLeftColor.ParseColorString(), StrokeWidth = (float)node.BorderLeftWidth, IsAntialias = true };
-            canvas.DrawLine(x, y, x, y + height, paint);
+            var inset = node.BorderLeftWidth / 2;
+            segments.Add((x + inset, y, x + inset, y + height, node.BorderLeftColor, node.BorderLeftWidth));
         }
 
         if (node.BorderRightWidth > 0 && node.BorderRightColor is not null)
         {
-            using var paint = new SKPaint { Color = node.BorderRightColor.ParseColorString(), StrokeWidth = (float)node.BorderRightWidth, IsAntialias = true };
-            canvas.DrawLine(x + width, y, x + width, y + height, paint);
+            var inset = node.BorderRightWidth / 2;
+            segments.Add((x + width - inset, y, x + width - inset, y + height, node.BorderRightColor, node.BorderRightWidth));
         }
 
         if (node.BorderTopWidth > 0 && node.BorderTopColor is not null)
         {
-            using var paint = new SKPaint { Color = node.BorderTopColor.ParseColorString(), StrokeWidth = (float)node.BorderTopWidth, IsAntialias = true };
-            canvas.DrawLine(x, y, x + width, y, paint);
+            var inset = node.BorderTopWidth / 2;
+            segments.Add((x, y + inset, x + width, y + inset, node.BorderTopColor, node.BorderTopWidth));
         }
 
         if (node.BorderBottomWidth > 0 && node.BorderBottomColor is not null)
         {
-            using var paint = new SKPaint { Color = node.BorderBottomColor.ParseColorString(), StrokeWidth = (float)node.BorderBottomWidth, IsAntialias = true };
-            canvas.DrawLine(x, y + height, x + width, y + height, paint);
+            var inset = node.BorderBottomWidth / 2;
+            segments.Add((x, y + height - inset, x + width, y + height - inset, node.BorderBottomColor, node.BorderBottomWidth));
         }
+
+        return segments;
     }
 }
