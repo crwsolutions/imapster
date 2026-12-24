@@ -226,6 +226,25 @@ src/Imapster/
 
 Follow the **net-maui-popups** skill for all popup and snackbar implementation patterns.
 
+## MCP Servers and Runtime Inspection
+
+### Maui DevFlow MCP
+- The `maui-devflow` MCP server (configured in `.alta/mcp.json`) provides live MAUI tools: app info, navigation, gestures, scrolling, waiting, screenshots and more.
+- Discover tools with `alta mcp tool search --server maui-devflow --query <words>` and activate a single tool on demand with `alta mcp activate maui-devflow/<tool>`.
+- Prefer these tools for runtime and visual validation (layout, rendering, gestures, screenshots) instead of asking the user to run the app and describe what they see.
+
+### Running the app in the background
+- Never run the app with a blocking foreground command such as `dotnet run`; that hangs the session.
+- Build first (`dotnet build`), then start the app in the background without waiting for output, e.g. on Windows:
+  ```powershell
+  Start-Process "src\Imapster.HtmlViewer.Demo\bin\Debug\net11.0-windows10.0.19041.0\win-x64\Imapster.HtmlViewer.Demo.exe"
+  ```
+- Inspect the running window with the maui-devflow tools, and stop the process when done (`Stop-Process -Name Imapster.HtmlViewer.Demo`).
+
+### HTML viewer bug reports
+- When reporting an HTML rendering bug, drop the reproduction markup into `src/Imapster.HtmlViewer.Demo/showcase.html`; the demo app loads that file at startup (it walks up from the output folder to find it, falling back to a built-in sample).
+- Then inspect the rendering yourself: build the demo, start it in the background, and take screenshots / interact with the maui-devflow tools. Do not ask the user to run the app.
+
 ## Additional Notes
 - This application is primarily a desktop email management tool
 - Platform-specific code should use conditional compilation or platform handlers
