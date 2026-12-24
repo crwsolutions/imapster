@@ -1151,7 +1151,7 @@ public partial class HtmlViewer : SKCanvasView
             ? MeasureTextSpaced(font, text, node.LetterSpacing)
             : font.MeasureText(text);
 
-        var boxX = (float)(x - padL - bL);
+        var boxX = (float)x;
         var boxY = (float)(baseline - ascent - padT - bT);
         var boxW = (float)(textWidth + padL + padR + bL + bR);
         var boxH = (float)(ascent + descent + padT + padB + bT + bB);
@@ -1286,6 +1286,14 @@ public partial class HtmlViewer : SKCanvasView
                     // font and dispose it when this span is done.
                     var spanBaseline = (float)(y + line.Baseline + span.BaselineOffset);
 
+                    // The span's box starts at the line position and its text sits inside it:
+                    // an inline-block CTA's padding insets the label instead of pushing the
+                    // whole box left of the line position (which overflowed the container).
+                    var insetL = sourceNode.PaddingLeft + sourceNode.BorderLeftWidth;
+                    var insetR = sourceNode.PaddingRight + sourceNode.BorderRightWidth;
+                    var boxX = currentX;
+                    var textX = currentX + insetL;
+
                     // Paint the span's box (background, border, corner radius - the CTA-button
                     // pattern) behind its text: RenderNode paints backgrounds of block nodes
                     // only, so an inline box would otherwise be invisible. A span sourced from
@@ -1293,7 +1301,7 @@ public partial class HtmlViewer : SKCanvasView
                     // already painted by RenderNode); an inline node's own box - a CTA link
                     // rendered through its own line - must be painted here.
                     if (!ReferenceEquals(sourceNode, node) || node.LayoutType != LayoutType.Block)
-                        DrawSpanBox(canvas, sourceNode, spanText, currentX, spanBaseline);
+                        DrawSpanBox(canvas, sourceNode, spanText, boxX, spanBaseline);
 
                     if (lineImageMap is not null)
                     {
@@ -1301,16 +1309,16 @@ public partial class HtmlViewer : SKCanvasView
                         // the text runs with the span styling, then each image at its
                         // position, and advance X by the image width. No text decorations
                         // are drawn on the object character itself.
-                        currentX = DrawTextWithImages(canvas, ReferenceEquals(sourceNode, node) ? font : CreateNodeFont(sourceNode), line, lineImageMap, spanText, currentX, spanBaseline, paint, span.StartIndex, sourceNode.LetterSpacing);
+                        currentX = DrawTextWithImages(canvas, ReferenceEquals(sourceNode, node) ? font : CreateNodeFont(sourceNode), line, lineImageMap, spanText, textX, spanBaseline, paint, span.StartIndex, sourceNode.LetterSpacing) + insetR;
                     }
                     else if (ReferenceEquals(sourceNode, node))
                     {
-                        currentX += DrawSpan(canvas, font, spanText, currentX, spanBaseline, sourceNode, paint, isSpanLink);
+                        currentX = textX + DrawSpan(canvas, font, spanText, textX, spanBaseline, sourceNode, paint, isSpanLink) + insetR;
                     }
                     else
                     {
                         using var spanFont = CreateNodeFont(sourceNode);
-                        currentX += DrawSpan(canvas, spanFont, spanText, currentX, spanBaseline, sourceNode, paint, isSpanLink);
+                        currentX = textX + DrawSpan(canvas, spanFont, spanText, textX, spanBaseline, sourceNode, paint, isSpanLink) + insetR;
                     }
 
                     textIndex = span.StartIndex + span.Length;
@@ -1342,9 +1350,12 @@ public partial class HtmlViewer : SKCanvasView
                 if (isLinkNode && _renderContext.IsLinksEnabled && node.TextColor is null)
                     paint.Color = _renderContext.LinkColor.ParseColorString();
 
-                // An inline node's own box (CTA-button pattern): paint it behind the text.
+                // An inline node's own box (CTA-button pattern): paint it at the line
+                // position, with the text inset by the node's left padding and border.
+                var nodeInsetL = node.LayoutType != LayoutType.Block ? node.PaddingLeft + node.BorderLeftWidth : 0;
                 if (node.LayoutType != LayoutType.Block)
                     DrawSpanBox(canvas, node, line.Text, x, (float)(y + line.Baseline));
+                x += nodeInsetL;
 
                 if (node.LetterSpacing != 0)
                 {
