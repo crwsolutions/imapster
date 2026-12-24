@@ -105,6 +105,10 @@ public sealed class HtmlParser
                 node.Alt = element.GetAttribute("alt") ?? string.Empty;
                 break;
 
+            case HtmlElementType.OrderedList:
+                node.ListType = element.GetAttribute("type");
+                break;
+
             case HtmlElementType.ListItem when parentNode is { Type: HtmlElementType.OrderedList or HtmlElementType.UnorderedList }:
                 // Count how many ListItem siblings are already in the parent (these are the previous siblings)
                 node.ListItemIndex = parentNode.Children.Count(c => c.Type == HtmlElementType.ListItem) + 1;

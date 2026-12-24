@@ -29,6 +29,11 @@ public sealed class HtmlStyle
     public bool LetterSpacingSet { get; set; }
     public double LetterSpacing { get; set; }
 
+    /// <summary>
+    /// Raw value of 'line-height' ("normal", a number, "24px", "150%"); null when unset.
+    /// </summary>
+    public string? LineHeight { get; set; }
+
     // Box model properties
     public bool MarginTopSet { get; set; }
     public double MarginTop { get; set; }

@@ -241,6 +241,11 @@ public sealed class LayoutNode
     public string? ListStyleType { get; set; }
 
     /// <summary>
+    /// Raw 'line-height' value of the node's style; null when unset.
+    /// </summary>
+    public string? LineHeight { get; set; }
+
+    /// <summary>
     /// Gets or sets the list style position.
     /// </summary>
     public string? ListStylePosition { get; set; }

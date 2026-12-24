@@ -152,8 +152,22 @@ public sealed class LayoutEngine
         // For list items, check if parent is an ordered list
         if (elementType == HtmlElementType.ListItem && htmlNode?.Parent != null)
         {
-            // Default to decimal for ordered lists, disc for unordered lists
-            return htmlNode.Parent.Type == HtmlElementType.OrderedList ? "decimal" : "disc";
+            // Browsers cycle the marker style per nesting level (decimal, lower-alpha,
+            // lower-roman, upper-alpha, upper-roman); an explicit type attribute on an
+            // ancestor list wins at that level.
+            var cycle = new[] { "decimal", "lower-alpha", "lower-roman", "upper-alpha", "upper-roman" };
+            var depth = -1;
+            for (var ancestor = htmlNode.Parent; ancestor is not null; ancestor = ancestor.Parent)
+            {
+                if (ancestor.Type != HtmlElementType.OrderedList)
+                    continue;
+
+                depth++;
+                if (!string.IsNullOrEmpty(ancestor.ListType))
+                    return ancestor.ListType.ToLowerInvariant();
+            }
+
+            return depth < 0 ? "disc" : cycle[depth % cycle.Length];
         }
 
         return styleType;
@@ -574,6 +588,7 @@ public sealed class LayoutEngine
             TextIndent = mergedStyle.TextIndent,
             WhiteSpace = mergedStyle.WhiteSpace,
             LetterSpacing = mergedStyle.LetterSpacing,
+            LineHeight = mergedStyle.LineHeight,
             Href = htmlNode.Href,
             Src = htmlNode.Src,
             Alt = htmlNode.Alt,
@@ -1237,6 +1252,13 @@ public sealed class LayoutEngine
         if (IsLaidOutAt(node, availableWidth))
             return;
 
+        // An inline child of a block parent already carries its styled line from the
+        // parent's inline flow (LayoutInlineChildrenOnLines). Building own lines here
+        // would shadow that copy in the renderer's FindChildLineBox and drop the
+        // child's styling (link colour, bold, ...).
+        if (node.Parent is { LayoutType: LayoutType.Block } && node.LineBoxes.Count > 0)
+            return;
+
         node.LineBoxes.Clear();
 
         var lines = new List<LineBox>();
@@ -1441,8 +1463,9 @@ public sealed class LayoutEngine
         {
             // Empty line (e.g. from <br/>) - use the fallback node's metrics
             var fallback = GetLineMetrics(fallbackNode.FontSize, fallbackNode.FontFamily, fallbackNode.FontBold, fallbackNode.FontItalic);
-            line.Height = fallback.LineHeight;
-            line.Baseline = fallback.Baseline;
+            var fallbackLineHeight = ResolveLineHeight(fallbackNode);
+            line.Height = Math.Max(fallbackLineHeight, fallback.LineHeight);
+            line.Baseline = (line.Height - (fallback.Ascent + fallback.Descent)) / 2 + fallback.Ascent;
             return;
         }
 
@@ -1497,15 +1520,57 @@ public sealed class LayoutEngine
 
         var heightAboveBaseline = Math.Max(maxAscent, Math.Max(maxImageHeight, maxBoxAscent));
         var effectiveDescent = Math.Max(maxDescent, maxBoxDescent);
+        var contentHeight = heightAboveBaseline + effectiveDescent;
 
-        line.Height = heightAboveBaseline + effectiveDescent + 2;
-        line.Baseline = heightAboveBaseline + 1;
+        // A specified line-height sets the line box; the extra space is split as half-leading
+        // above and below the glyphs. Without one the font metrics keep a 2px leading.
+        var specifiedLineHeight = line.StyleSpans
+            .Select(s => ResolveLineHeight(s.SourceNode))
+            .DefaultIfEmpty(0)
+            .Max();
+
+        if (specifiedLineHeight > contentHeight)
+        {
+            line.Height = specifiedLineHeight;
+            line.Baseline = heightAboveBaseline + (specifiedLineHeight - contentHeight) / 2;
+        }
+        else
+        {
+            line.Height = contentHeight + 2;
+            line.Baseline = heightAboveBaseline + 1;
+        }
 
         for (var i = 0; i < line.StyleSpans.Count; i++)
         {
             var (ascent, _, _, _) = spanMetrics[i];
             line.StyleSpans[i].BaselineOffset = Math.Max(0, maxAscent - ascent);
         }
+    }
+
+    /// <summary>
+    /// Resolves a node's raw 'line-height' value (number, px or %) to pixels; 0 when unset
+    /// or 'normal', which keeps the font-metrics line height.
+    /// </summary>
+    private static double ResolveLineHeight(LayoutNode? node)
+    {
+        var raw = node?.LineHeight;
+        if (string.IsNullOrWhiteSpace(raw) || raw.Equals("normal", StringComparison.OrdinalIgnoreCase))
+            return 0;
+
+        var fontSize = node?.FontSize ?? 16;
+
+        if (raw.EndsWith("%", StringComparison.Ordinal) &&
+            double.TryParse(raw[..^1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percent))
+            return fontSize * percent / 100;
+
+        if (raw.EndsWith("px", StringComparison.Ordinal) &&
+            double.TryParse(raw[..^2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pixels))
+            return pixels;
+
+        if (double.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var multiplier))
+            return fontSize * multiplier;
+
+        return 0;
     }
 
     /// <summary>
@@ -2127,7 +2192,13 @@ public sealed class LayoutEngine
                     child.Height = line.Height;
 
                     if (lineBox is not null && addedLineBoxes.Add(lineBox))
+                    {
+                        // Replace any own lines from LayoutInlineNode: the renderer matches
+                        // the child line against the parent line and would otherwise render
+                        // the unstyled copy instead of the styled one.
+                        child.LineBoxes.Clear();
                         child.LineBoxes.Add(lineBox);
+                    }
                 }
 
                 currentX += textWidth;

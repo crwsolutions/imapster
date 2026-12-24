@@ -22,6 +22,11 @@ public sealed class HtmlNode
 
     public string? Alt { get; set; }
 
+    /// <summary>
+    /// The 'type' attribute of an ordered list (decimal, alpha, ...); null when unset.
+    /// </summary>
+    public string? ListType { get; set; }
+
     public int ListItemIndex { get; set; }
 
     public bool IsBlockElement => IsBlockType(Type);

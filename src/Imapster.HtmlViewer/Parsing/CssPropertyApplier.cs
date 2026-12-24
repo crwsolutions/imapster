@@ -78,6 +78,11 @@ public static class CssPropertyApplier
                 style.LetterSpacing = propertyValue.ParseLength();
                 break;
 
+            case "line-height":
+                // Kept raw: the layout resolves number/px/% against the node's font size.
+                style.LineHeight = propertyValue;
+                break;
+
             case "margin-top":
                 style.MarginTopSet = true;
                 style.MarginTop = propertyValue.ParseLength();
