@@ -20,9 +20,9 @@
             <Grid x:Name="HeaderGrid" BackgroundColor="#2F333C" Grid.Row="1" />
 
             <!-- Data Rows -->
-            <ScrollView Grid.Row="2" VerticalScrollBarVisibility="Always" HorizontalScrollBarVisibility="Always" Orientation="Both">
-                <CollectionView x:Name="DataCollectionView" ItemsSource="{Binding DisplayedItems}" SelectionMode="None" Background="#2A2B2D"/>
-            </ScrollView>
+            <!-- KeepScrollOffset: the default KeepItemsInView mode scrolls back to the first row on every
+                 collection change, which threw the user to the top after deleting an email. -->
+            <CollectionView x:Name="DataCollectionView" Grid.Row="2" ItemsSource="{Binding DisplayedItems}" SelectionMode="None" ItemsUpdatingScrollMode="KeepScrollOffset" Background="#2A2B2D"/>
         </Grid>
     </ContentView.Content>
 </ContentView>
