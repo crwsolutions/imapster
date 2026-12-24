@@ -6,7 +6,7 @@
              xmlns:local="clr-namespace:Imapster.ContentViews"
              xmlns:viewer="clr-namespace:Imapster.HtmlViewer.Rendering;assembly=Imapster.HtmlViewer"
              x:Class="Imapster.ContentViews.EmailDetailsView"
-             x:DataType="local:EmailDetailsView" Background="#060B1D"
+             x:DataType="local:EmailDetailsView" Background="{StaticResource EmailDetailsBackground}"
              x:Name="ThisView" Padding="12,12,12,12">
     <Grid RowDefinitions="*, auto">
         <!-- Empty state when no email is selected -->

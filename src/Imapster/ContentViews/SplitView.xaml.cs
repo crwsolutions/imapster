@@ -53,6 +53,12 @@ public partial class SplitView : Grid
     }
 
     // ==================== SPLITTER ====================
+    private void OnSplitterPointerEntered(object? sender, PointerEventArgs e) =>
+        SplitterHighlight.IsVisible = true;
+
+    private void OnSplitterPointerExited(object? sender, PointerEventArgs e) =>
+        SplitterHighlight.IsVisible = false;
+
     private void OnSplitterPanUpdated(object? sender, PanUpdatedEventArgs e)
     {
         if (e.StatusType == GestureStatus.Started)

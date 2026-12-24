@@ -3,40 +3,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:b="clr-namespace:Imapster.Behaviors"
              xmlns:cv="clr-namespace:Imapster.ContentViews"
-             ColumnDefinitions="*, Auto, *" 
-             BackgroundColor="{StaticResource OffBlack}"
+             ColumnDefinitions="*, 4, *" 
+             Background="{StaticResource OffBlack}"
              x:Class="Imapster.ContentViews.SplitView"
              x:DataType="cv:SplitView">
 
     <ContentView x:Name="LeftPanel" MinimumWidthRequest="100" />
 
+    <!-- Slim divider; the highlight overlay lights it up on hover -->
     <Border x:Name="SplitterBorder" b:CursorBehavior.Cursor="SizeWestEast"
-                Grid.Column="1" Padding="3" Margin="6" StrokeShape="RoundRectangle 8"
-                StrokeThickness="0"
-                BackgroundColor="{StaticResource Gray600}"
-                HorizontalOptions="Center">
+                Grid.Column="1" Background="{StaticResource Gray600}">
 
-        <Path Fill="{StaticResource Gray500}" WidthRequest="18"
-                  VerticalOptions="Center"
-                  HorizontalOptions="Center">
-            <Path.Data>
-                <GeometryGroup>
-                    <!-- Linkerrij -->
-                    <EllipseGeometry Center="2,10" RadiusX="2" RadiusY="2" />
-                    <EllipseGeometry Center="2,18" RadiusX="2" RadiusY="2" />
-                    <EllipseGeometry Center="2,26" RadiusX="2" RadiusY="2" />
-                    <EllipseGeometry Center="2,34" RadiusX="2" RadiusY="2" />
-                    <!-- Rechterrij -->
-                    <EllipseGeometry Center="8,10" RadiusX="2" RadiusY="2" />
-                    <EllipseGeometry Center="8,18" RadiusX="2" RadiusY="2" />
-                    <EllipseGeometry Center="8,26" RadiusX="2" RadiusY="2" />
-                    <EllipseGeometry Center="8,34" RadiusX="2" RadiusY="2" />
-                </GeometryGroup>
-            </Path.Data>
-        </Path>
+        <BoxView x:Name="SplitterHighlight" Background="{StaticResource Gray400}" IsVisible="False" />
 
         <Border.GestureRecognizers>
             <PanGestureRecognizer PanUpdated="OnSplitterPanUpdated" />
+            <PointerGestureRecognizer PointerEntered="OnSplitterPointerEntered"
+                                      PointerExited="OnSplitterPointerExited" />
         </Border.GestureRecognizers>
     </Border>
 

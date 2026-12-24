@@ -22,7 +22,7 @@
             <!-- Data Rows -->
             <!-- KeepScrollOffset: the default KeepItemsInView mode scrolls back to the first row on every
                  collection change, which threw the user to the top after deleting an email. -->
-            <CollectionView x:Name="DataCollectionView" Grid.Row="2" ItemsSource="{Binding DisplayedItems}" SelectionMode="None" ItemsUpdatingScrollMode="KeepScrollOffset" Background="#2A2B2D"/>
+            <CollectionView x:Name="DataCollectionView" Grid.Row="2" ItemsSource="{Binding DisplayedItems}" SelectionMode="None" ItemsUpdatingScrollMode="KeepScrollOffset" Background="{StaticResource EmailListBackground}"/>
         </Grid>
     </ContentView.Content>
 </ContentView>
