@@ -192,33 +192,14 @@ public partial class EmailDetailsView : ContentView
             RawContentGrid.Text = isShowingRaw ? Email?.Body ?? string.Empty : string.Empty;
     }
 
-    private void ToggleFromButtonClicked(object? sender, EventArgs e)
-    {
-        if (FromToDetailsGrid.IsVisible)
-        {
-            FromToDetailsGrid.IsVisible = false;
-            FromPill.IsVisible = true;
-            ToggleFromButton.Text = "Gegevens";
-        }
-        else
-        {
-            FromToDetailsGrid.IsVisible = true;
-            FromPill.IsVisible = false;
-            ToggleFromButton.Text = "Verbergen";
-        }
-    }
+    // FontAwesome chevrons: down when collapsed, up when expanded
+    private const string ChevronDownGlyph = "\uf078";
+    private const string ChevronUpGlyph = "\uf077";
 
-    private void ToggleAuthButtonClicked(object? sender, EventArgs e)
+    private void ChevronClicked(object? sender, EventArgs e)
     {
-        if (AuthDetailsGrid.IsVisible)
-        {
-            AuthDetailsGrid.IsVisible = false;
-            ToggleAuthButton.Text = "Auth";
-        }
-        else
-        {
-            AuthDetailsGrid.IsVisible = true;
-            ToggleAuthButton.Text = "Verbergen";
-        }
+        var expand = !DetailsExpandedGrid.IsVisible;
+        DetailsExpandedGrid.IsVisible = expand;
+        ChevronButton.Glyph = expand ? ChevronUpGlyph : ChevronDownGlyph;
     }
 }
