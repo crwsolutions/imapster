@@ -20,8 +20,8 @@ public enum EmailAttachmentFilter
 /// <summary>Fields the email list can be sorted by.</summary>
 public enum EmailSortField
 {
-    Date,
     From,
+    Date,
     Subject,
     Size,
 }

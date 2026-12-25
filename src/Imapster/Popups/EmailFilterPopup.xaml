@@ -7,7 +7,7 @@
                x:DataType="vm:EmailFilterPopupViewModel"
                x:TypeArguments="models:EmailFilterResult"
                x:Class="Imapster.Popups.EmailFilterPopup"
-               Background="{StaticResource Gray900}" WidthRequest="380">
+               Background="{StaticResource Gray900}" WidthRequest="460">
     <ScrollView Padding="16">
         <VerticalStackLayout Spacing="14">
             <Label Text="Filters" FontSize="22" FontAttributes="Bold" />

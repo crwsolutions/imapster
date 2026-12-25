@@ -7,7 +7,7 @@
                x:DataType="vm:EmailSortPopupViewModel"
                x:TypeArguments="models:EmailSortResult"
                x:Class="Imapster.Popups.EmailSortPopup"
-               Background="{StaticResource Gray900}" WidthRequest="320">
+               Background="{StaticResource Gray900}" WidthRequest="440">
     <VerticalStackLayout Spacing="14" Padding="16">
         <Label Text="Sort" FontSize="22" FontAttributes="Bold" />
 
@@ -23,11 +23,14 @@
                     SelectedItem="{Binding SelectedDirectionText}" />
         </VerticalStackLayout>
 
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" Margin="0,8,0,0">
-            <Button Grid.Column="0" Text="Cancel"
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,8,0,0">
+            <Button Grid.Column="0" Text="Reset" WidthRequest="100"
+                    Style="{StaticResource NeutralButton}"
+                    Command="{Binding ResetCommand}" />
+            <Button Grid.Column="2" Text="Cancel" WidthRequest="100"
                     Style="{StaticResource NeutralButton}"
                     Clicked="CancelButtonClicked" />
-            <Button Grid.Column="1" Text="Apply" WidthRequest="100"
+            <Button Grid.Column="3" Text="Apply" WidthRequest="100"
                     Clicked="ApplyButtonClicked" />
         </Grid>
     </VerticalStackLayout>
