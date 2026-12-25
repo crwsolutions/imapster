@@ -6,7 +6,6 @@
              x:Class="Imapster.ContentViews.TreeView"
              x:Name="ContentView">
 
-    <ScrollView BackgroundColor="{StaticResource Gray600}">
         <CollectionView x:Name="FolderCollection" 
                         ItemsSource="{Binding ItemsSource, Source={x:Reference Name=ContentView}}" 
                         SelectedItem="{Binding SelectedItem, Source={x:Reference Name=ContentView}}"
@@ -51,5 +50,4 @@
                 </DataTemplate>
             </CollectionView.ItemTemplate>
         </CollectionView>
-    </ScrollView>
 </ContentView>

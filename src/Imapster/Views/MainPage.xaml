@@ -40,101 +40,23 @@
             <cv:GlyphOnlyButton Glyph="&#xf013;" VerticalOptions="Center" Command="{Binding EditPromptCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="50" />
             <cv:GlyphOnlyButton Glyph="&#xf2ed;" VerticalOptions="Center" Command="{Binding TrashCommand}" Background="{StaticResource Danger}" WidthRequest="50"/>
             <cv:GlyphOnlyButton Glyph="&#xf56e;" VerticalOptions="Center" Command="{Binding MoveCommand}" Background="{StaticResource Success}" WidthRequest="50" />
-            <Entry  Placeholder="Search emails..." Text="{Binding SearchText}" HeightRequest="42" WidthRequest="400" />
         </HorizontalStackLayout>
 
 
         <!-- Main content area - split into two columns -->
-        <Grid Grid.Row="2" RowDefinitions="60, *" ColumnDefinitions="auto, *">
-            <Grid Background="{StaticResource Gray600}" >
-                <Label Text="Folders" FontAttributes="Bold" Padding="12,0" VerticalOptions="Center" />
-            </Grid>
+        <Grid Grid.Row="2" RowDefinitions="auto, *" ColumnDefinitions="auto, *" Background="{StaticResource Gray600}">
+            <Label Text="Folders" FontAttributes="Bold" Padding="16,18,0,6" VerticalOptions="Center" />
             
             <!-- Left side: Folder Tree View (1/3 width) -->
-            <Border Grid.Row="1" Grid.Column="0" BackgroundColor="{StaticResource Gray600}" Margin="0,0,1,0">
-                <cv:TreeView ItemsSource="{Binding Folders}"
-                             SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
-                             EmptyTrashCommand="{Binding EmptyTrashCommand}"/>
-            </Border>
+            <cv:TreeView ItemsSource="{Binding Folders}" Grid.Row="1" Margin="6"
+                         SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
+                         EmptyTrashCommand="{Binding EmptyTrashCommand}"/>
 
             <!-- Right side: SplitView with Email List (left) and Email Details (right) -->
             <cv:SplitView Grid.RowSpan="2" Grid.Column="1">
                 <!-- Left Content: Email List -->
                 <cv:SplitView.LeftContent>
-                    <cv:DataGridView x:Name="EmailDataGrid" ItemsSource="{Binding Emails}"
-                                     DisplayedItems="{Binding DisplayedItems}" 
-                                     Count="{Binding RowCount}"
-                                     SelectedItem="{Binding SelectedEmail, Mode=TwoWay}">
-                        <cv:DataGridView.Columns>
-                            <cv:DataGridColumn Header=" " Key="" Width="20" IsFilterable="False" IsSortable="False">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <BoxView HeightRequest="10" WidthRequest="10" HorizontalOptions="Center" VerticalOptions="Center" CornerRadius="5" Color="Orange" IsVisible="{Binding IsRead, Mode=OneTime, Converter={StaticResource InvertedBoolConverter}}" />
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="From" Key="FromDisplay" Width="160">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <Label Text="{Binding FromDisplay, Mode=OneTime}" FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" VerticalTextAlignment="Center" LineBreakMode="TailTruncation" />
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="To" Key="To" Width="200">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <Label Text="{Binding To, Mode=OneTime}" FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" VerticalTextAlignment="Center" LineBreakMode="TailTruncation" />
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="Date" Key="Date" Width="100" IsFilterable="False">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <Label Text="{Binding Date, StringFormat='{0:yyyy-MM-dd}', Mode=OneTime}" FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" VerticalTextAlignment="Center" HorizontalOptions="Center" />
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="Size" Key="Size" Width="100" IsFilterable="False">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <Label Text="{Binding FormattedSize, Mode=OneTime}" FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" VerticalTextAlignment="Center" HorizontalOptions="End" />
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="Attachement" Key="HasAttachments" Width="100" IsFilterable="False">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <Label Text="&#xf0c6;" IsVisible="{Binding HasAttachments, Mode=OneTime}" FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" VerticalTextAlignment="Center" FontFamily="FontAwesomeSolid" HorizontalOptions="Center" />
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="Topic" Key="Subject" IsFilterable="False" Width="400">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <Label Text="{Binding Subject, Mode=OneTime}" FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" VerticalTextAlignment="Center" LineBreakMode="TailTruncation" />
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="Category" Key="AiCategory" Width="160">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <Grid HeightRequest="28" HorizontalOptions="Center">
-                                            <BoxView BackgroundColor="{Binding AiCategory, Converter={StaticResource AiBackgroundConverter}, Mode=OneWay}" CornerRadius="6"/>
-                                            <Label Text="{Binding AiCategory, Mode=OneWay}" VerticalOptions="Center" HorizontalOptions="Center" Margin="8,0,8,0" FontSize="12" TextColor="{Binding AiCategory, Converter={StaticResource AiForegroundConverter}, Mode=OneWay}"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="Delete" Key="AiDelete" Width="120">
-                                <cv:DataGridColumn.ContentTemplate>
-                                    <DataTemplate x:DataType="vm:EmailViewModel">
-                                        <CheckBox IsChecked="{Binding AiDelete, Mode=OneWay}" IsEnabled="False" VerticalOptions="Center" HorizontalOptions="Center" />
-                                    </DataTemplate>
-                                </cv:DataGridColumn.ContentTemplate>
-                            </cv:DataGridColumn>
-                            <cv:DataGridColumn Header="Delete Motivation" Key="AiDeleteMotivation"  />
-                        </cv:DataGridView.Columns>
-                    </cv:DataGridView>
+                    <cv:EmailListView />
                 </cv:SplitView.LeftContent>
 
                 <!-- Right Content: Email Details -->

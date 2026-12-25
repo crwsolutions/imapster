@@ -1,10 +1,12 @@
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Extensions;
 using CommunityToolkit.Maui.Storage;
+using Microsoft.Maui.Storage;
 using System.Diagnostics;
-using Imapster.ContentViews;
+using System.Text.Json;
 using Imapster.Diagnostics;
 using Imapster.Extensions;
+using Imapster.Models;
 using Imapster.Popups;
 using Imapster.Repositories;
 using Imapster.Services;
@@ -28,6 +30,55 @@ public partial class MainViewModel : BaseViewModel
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
+
+    partial void OnSearchTextChanged(string value) => ApplyFilters();
+
+    // Filter state backing the chips and the filter popup
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CategoryChipText))]
+    public partial string? FilterCategory { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FromChipText))]
+    public partial string? FilterFrom { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DateChipText))]
+    public partial EmailDateFilter FilterDate { get; set; } = EmailDateFilter.AnyTime;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AttachmentsChipText))]
+    public partial EmailAttachmentFilter FilterAttachments { get; set; } = EmailAttachmentFilter.Any;
+
+    // Sort state backing the sort popup
+    [ObservableProperty]
+    public partial EmailSortField SortField { get; set; } = EmailSortField.Date;
+
+    [ObservableProperty]
+    public partial bool SortDescending { get; set; } = true;
+
+    public string CategoryChipText => string.IsNullOrWhiteSpace(FilterCategory) ? "Category: All" : $"Category: {FilterCategory}";
+    public string FromChipText => string.IsNullOrWhiteSpace(FilterFrom) ? "From: Anyone" : $"From: {FilterFrom}";
+    public string DateChipText => FilterDate switch
+    {
+        EmailDateFilter.Today => "Date: Today",
+        EmailDateFilter.ThisWeek => "Date: This week",
+        EmailDateFilter.ThisMonth => "Date: This month",
+        _ => "Date: Any time",
+    };
+    public string AttachmentsChipText => FilterAttachments switch
+    {
+        EmailAttachmentFilter.WithAttachments => "Attachments: With",
+        EmailAttachmentFilter.WithoutAttachments => "Attachments: Without",
+        _ => "Attachments: Any",
+    };
+
+    partial void OnFilterCategoryChanged(string? value) => ApplyFilters();
+    partial void OnFilterFromChanged(string? value) => ApplyFilters();
+    partial void OnFilterDateChanged(EmailDateFilter value) => ApplyFilters();
+    partial void OnFilterAttachmentsChanged(EmailAttachmentFilter value) => ApplyFilters();
+    partial void OnSortFieldChanged(EmailSortField value) => ApplyFilters();
+    partial void OnSortDescendingChanged(bool value) => ApplyFilters();
 
     [ObservableProperty]
     public partial FolderViewModel? SelectedFolder { get; set; }
@@ -57,8 +108,14 @@ public partial class MainViewModel : BaseViewModel
 
     partial void OnSelectedAccountChanged(ImapAccountViewModel? value)
     {
+        if (value is null) return;
+
+        // Restore persisted sort/filter before the loading guard: the initial account
+        // selection happens while _isLoading is true, but the options still apply.
+        RestoreListOptions(value.Id);
+
         // When account changes, reload folders and emails for that account
-        if (value is null || _isLoading) return;
+        if (_isLoading) return;
 
         SelectedAccount = value;
         SelectedFolder = null;
@@ -70,11 +127,29 @@ public partial class MainViewModel : BaseViewModel
 
     public ObservableCollection<FolderViewModel> Folders { get; } = [];
 
+    private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _emailsChangedHandler;
+
     [ObservableProperty]
     public partial ObservableCollection<EmailViewModel>? Emails { get; set; } = [];
 
+    partial void OnEmailsChanged(ObservableCollection<EmailViewModel>? oldValue, ObservableCollection<EmailViewModel>? newValue)
+    {
+        if (_emailsChangedHandler is not null && oldValue is not null)
+        {
+            oldValue.CollectionChanged -= _emailsChangedHandler;
+        }
+
+        if (newValue is not null)
+        {
+            _emailsChangedHandler = (_, _) => ApplyFilters();
+            newValue.CollectionChanged += _emailsChangedHandler;
+        }
+
+        ApplyFilters();
+    }
+
     [ObservableProperty]
-    public partial ObservableCollection<IDataGridItem> DisplayedItems { get; set; } = [];
+    public partial ObservableCollection<EmailViewModel> FilteredEmails { get; set; } = [];
 
     [ObservableProperty]
     public partial EmailViewModel? SelectedEmail { get; set; }
@@ -99,12 +174,197 @@ public partial class MainViewModel : BaseViewModel
         _folderPicker = folderPicker;
         _emailImageService = emailImageService;
 
+        // Legacy cleanup: the removed DataGridView used to persist its column state here.
+        Preferences.Remove("DefaultDataGrid");
+
         Title = "IMAP Client";
+    }
+
+    private void ApplyFilters()
+    {
+        var source = Emails ?? [];
+        IEnumerable<EmailViewModel> query = source;
+
+        var search = SearchText?.Trim();
+        if (!string.IsNullOrEmpty(search))
+        {
+            query = query.Where(e =>
+                (e.FromDisplay?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (e.To?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (e.Subject?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        if (!string.IsNullOrWhiteSpace(FilterCategory))
+        {
+            query = query.Where(e => string.Equals(e.AiCategory, FilterCategory, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(FilterFrom))
+        {
+            query = query.Where(e =>
+                (e.FromDisplay?.Contains(FilterFrom, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (e.From?.Contains(FilterFrom, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        var today = DateTime.Today;
+        query = FilterDate switch
+        {
+            EmailDateFilter.Today => query.Where(e => e.Date.Date == today),
+            EmailDateFilter.ThisWeek => query.Where(e => e.Date >= today.AddDays(-(int)today.DayOfWeek + 1)),
+            EmailDateFilter.ThisMonth => query.Where(e => e.Date >= new DateTime(today.Year, today.Month, 1)),
+            _ => query,
+        };
+
+        query = FilterAttachments switch
+        {
+            EmailAttachmentFilter.WithAttachments => query.Where(e => e.HasAttachments),
+            EmailAttachmentFilter.WithoutAttachments => query.Where(e => !e.HasAttachments),
+            _ => query,
+        };
+
+        IComparer<EmailViewModel> comparer = SortField switch
+        {
+            EmailSortField.From => Comparer<EmailViewModel>.Create((a, b) =>
+                string.Compare(a.FromDisplay, b.FromDisplay, StringComparison.OrdinalIgnoreCase)),
+            EmailSortField.To => Comparer<EmailViewModel>.Create((a, b) =>
+                string.Compare(a.To, b.To, StringComparison.OrdinalIgnoreCase)),
+            EmailSortField.Subject => Comparer<EmailViewModel>.Create((a, b) =>
+                string.Compare(a.Subject, b.Subject, StringComparison.OrdinalIgnoreCase)),
+            EmailSortField.Size => Comparer<EmailViewModel>.Create((a, b) =>
+                Nullable.Compare(a.Size, b.Size)),
+            _ => Comparer<EmailViewModel>.Create((a, b) => a.Date.CompareTo(b.Date)),
+        };
+
+        var sorted = query.ToList();
+        sorted.Sort(comparer);
+        if (SortDescending)
+        {
+            sorted.Reverse();
+        }
+
+        FilteredEmails = new ObservableCollection<EmailViewModel>(sorted);
+        RowCount = FilteredEmails.Count;
+    }
+
+    [RelayCommand]
+    private async Task ShowFilterPopup()
+    {
+        var categories = (Emails ?? [])
+            .Select(e => e.AiCategory)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c)
+            .ToList();
+
+        var current = new EmailFilterResult(FilterCategory, FilterFrom, FilterDate, FilterAttachments);
+        var result = await _popupService.ShowPopupAsync<EmailFilterPopupViewModel>(
+            Shell.Current,
+            options: null,
+            shellParameters: new Dictionary<string, object>
+            {
+                { "categories", categories },
+                { "current", current },
+            });
+
+        if (result is IPopupResult<EmailFilterResult> { Result: { } filter })
+        {
+            FilterCategory = filter.Category;
+            FilterFrom = filter.From;
+            FilterDate = filter.Date;
+            FilterAttachments = filter.Attachments;
+            SaveListOptions();
+        }
+    }
+
+    [RelayCommand]
+    private async Task ShowSortPopup()
+    {
+        var current = new EmailSortResult(SortField, SortDescending);
+        var result = await _popupService.ShowPopupAsync<EmailSortPopupViewModel>(
+            Shell.Current,
+            options: null,
+            shellParameters: new Dictionary<string, object> { { "current", current } });
+
+        if (result is IPopupResult<EmailSortResult> { Result: { } sort })
+        {
+            SortField = sort.Field;
+            SortDescending = sort.Descending;
+            SaveListOptions();
+        }
+    }
+
+    // Persisted per account so sort/filter survive an app restart (Preferences JSON).
+    private static string ListOptionsKey(int accountId) => $"EmailListOptions.{accountId}";
+
+    private sealed record PersistedListOptions(EmailSortResult Sort, EmailFilterResult Filter);
+
+    private void SaveListOptions()
+    {
+        if (SelectedAccount is null)
+        {
+            return;
+        }
+
+        var state = new PersistedListOptions(
+            new EmailSortResult(SortField, SortDescending),
+            new EmailFilterResult(FilterCategory, FilterFrom, FilterDate, FilterAttachments));
+        Preferences.Set(ListOptionsKey(SelectedAccount.Id), JsonSerializer.Serialize(state));
+    }
+
+    private void RestoreListOptions(int accountId)
+    {
+        var json = Preferences.Get(ListOptionsKey(accountId), string.Empty);
+        if (string.IsNullOrEmpty(json))
+        {
+            return;
+        }
+
+        try
+        {
+            var state = JsonSerializer.Deserialize<PersistedListOptions>(json);
+            if (state is null)
+            {
+                return;
+            }
+
+            SortField = state.Sort.Field;
+            SortDescending = state.Sort.Descending;
+            FilterCategory = state.Filter.Category;
+            FilterFrom = state.Filter.From;
+            FilterDate = state.Filter.Date;
+            FilterAttachments = state.Filter.Attachments;
+        }
+        catch (JsonException)
+        {
+            // Corrupt stored options: fall back to defaults
+        }
+    }
+
+    [RelayCommand]
+    private void SelectAll()
+    {
+        foreach (var email in FilteredEmails)
+        {
+            email.IsSelected = true;
+        }
+
+        UpdateSelectionStatus();
+    }
+
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        foreach (var email in FilteredEmails)
+        {
+            email.IsSelected = false;
+        }
+
+        UpdateSelectionStatus();
     }
 
     public void UpdateSelectionStatus()
     {
-        var count = DisplayedItems?.Count(item => item.IsSelected) ?? 0;
+        var count = FilteredEmails?.Count(item => item.IsSelected) ?? 0;
         StatusText = count == 0
             ? "Ready"
             : $"{count} {(count == 1 ? "message" : "messages")} selected";
@@ -367,7 +627,7 @@ public partial class MainViewModel : BaseViewModel
     [RelayCommand]
     private async Task Ai()
     {
-        if (DisplayedItems is null || DisplayedItems.Count == 0)
+        if (FilteredEmails is null || FilteredEmails.Count == 0)
         {
             return;
         }
@@ -389,8 +649,8 @@ public partial class MainViewModel : BaseViewModel
             shellParameters: new Dictionary<string, object> { { "cts", _aiCancellationTokenSource } });
 
         int i = 0;
-        // Use DisplayedItems to only process visible emails
-        var selectedEmails = DisplayedItems.Where(e => e.IsSelected).Cast<EmailViewModel>().ToList();
+        // Use FilteredEmails to only process visible emails
+        var selectedEmails = FilteredEmails.Where(e => e.IsSelected).ToList();
         if (selectedEmails.Count > 0)
         {
             StatusText = $"Processing {selectedEmails.Count} selected emails...";
@@ -398,7 +658,7 @@ public partial class MainViewModel : BaseViewModel
         else
         {
             // Only process new emails that are visible (filtered)
-            selectedEmails = [.. DisplayedItems.Cast<EmailViewModel>().Where(e => string.IsNullOrWhiteSpace(e.AiSummary))];
+            selectedEmails = [.. FilteredEmails.Where(e => string.IsNullOrWhiteSpace(e.AiSummary))];
             StatusText = $"Processing all new emails ({selectedEmails.Count} emails)...";
         }
 
@@ -535,14 +795,14 @@ public partial class MainViewModel : BaseViewModel
             return;
         }
 
-        if (DisplayedItems is null || DisplayedItems.Count == 0 || SelectedFolder == null)
+        if (FilteredEmails is null || FilteredEmails.Count == 0 || SelectedFolder == null)
         {
             StatusText = "No emails to trash";
             return;
         }
 
         // Get selected emails from displayed (visible) items only
-        var selectedEmails = DisplayedItems.Where(e => e.IsSelected).Cast<EmailViewModel>().ToList();
+        var selectedEmails = FilteredEmails.Where(e => e.IsSelected).ToList();
         if (selectedEmails.Count == 0)
         {
             StatusText = "No emails selected";
@@ -567,7 +827,7 @@ public partial class MainViewModel : BaseViewModel
             }
 
             // Update row count
-            RowCount = DisplayedItems.Count;
+            RowCount = FilteredEmails.Count;
 
             StatusText = $"Moved {selectedEmails.Count} emails to trash";
         }
@@ -590,14 +850,14 @@ public partial class MainViewModel : BaseViewModel
             return;
         }
 
-        if (DisplayedItems is null || DisplayedItems.Count == 0 || SelectedFolder == null)
+        if (FilteredEmails is null || FilteredEmails.Count == 0 || SelectedFolder == null)
         {
             StatusText = "No emails to move";
             return;
         }
 
         // Get selected emails from displayed (visible) items only
-        var selectedEmails = DisplayedItems.Where(e => e.IsSelected).Cast<EmailViewModel>().ToList();
+        var selectedEmails = FilteredEmails.Where(e => e.IsSelected).ToList();
         if (selectedEmails.Count == 0)
         {
             StatusText = "No emails selected";
@@ -633,7 +893,7 @@ public partial class MainViewModel : BaseViewModel
                     Emails!.Remove(email);
                 }
 
-                RowCount = DisplayedItems.Count;
+                RowCount = FilteredEmails.Count;
                 StatusText = moveResult;
             }
             else

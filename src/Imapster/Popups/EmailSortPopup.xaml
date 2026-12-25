@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<toolkit:Popup xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+               xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+               xmlns:vm="clr-namespace:Imapster.ViewModels"
+               xmlns:models="clr-namespace:Imapster.Models"
+               x:DataType="vm:EmailSortPopupViewModel"
+               x:TypeArguments="models:EmailSortResult"
+               x:Class="Imapster.Popups.EmailSortPopup"
+               Background="{StaticResource Gray900}" WidthRequest="440">
+    <VerticalStackLayout Spacing="14" Padding="16">
+        <Label Text="Sort" FontSize="22" FontAttributes="Bold" />
+
+        <VerticalStackLayout Spacing="4">
+            <Label Text="Sort by" FontSize="12" />
+            <Picker ItemsSource="{Binding FieldOptions}"
+                    SelectedItem="{Binding SelectedFieldText}" />
+        </VerticalStackLayout>
+
+        <VerticalStackLayout Spacing="4">
+            <Label Text="Direction" FontSize="12" />
+            <Picker ItemsSource="{Binding DirectionOptions}"
+                    SelectedItem="{Binding SelectedDirectionText}" />
+        </VerticalStackLayout>
+
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,8,0,0">
+            <Button Grid.Column="0" Text="Reset" WidthRequest="100"
+                    Style="{StaticResource NeutralButton}"
+                    Command="{Binding ResetCommand}" />
+            <Button Grid.Column="2" Text="Cancel" WidthRequest="100"
+                    Style="{StaticResource NeutralButton}"
+                    Clicked="CancelButtonClicked" />
+            <Button Grid.Column="3" Text="Apply" WidthRequest="100"
+                    Clicked="ApplyButtonClicked" />
+        </Grid>
+    </VerticalStackLayout>
+</toolkit:Popup>
