@@ -6,7 +6,7 @@ public class BoolToSelectionColorConverter : IValueConverter
     {
         if (value is bool isSelected && isSelected)
         {
-            return Color.FromArgb("#2C2C2C"); // Dark gray for selected
+            return Color.FromArgb("#335EEAD4"); // Light teal overlay for selected
         }
         return Colors.Transparent;
     }
