@@ -1,7 +1,9 @@
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Extensions;
 using CommunityToolkit.Maui.Storage;
+using Microsoft.Maui.Storage;
 using System.Diagnostics;
+using System.Text.Json;
 using Imapster.Diagnostics;
 using Imapster.Extensions;
 using Imapster.Models;
@@ -106,8 +108,14 @@ public partial class MainViewModel : BaseViewModel
 
     partial void OnSelectedAccountChanged(ImapAccountViewModel? value)
     {
+        if (value is null) return;
+
+        // Restore persisted sort/filter before the loading guard: the initial account
+        // selection happens while _isLoading is true, but the options still apply.
+        RestoreListOptions(value.Id);
+
         // When account changes, reload folders and emails for that account
-        if (value is null || _isLoading) return;
+        if (_isLoading) return;
 
         SelectedAccount = value;
         SelectedFolder = null;
@@ -165,6 +173,9 @@ public partial class MainViewModel : BaseViewModel
         _popupService = popupService;
         _folderPicker = folderPicker;
         _emailImageService = emailImageService;
+
+        // Legacy cleanup: the removed DataGridView used to persist its column state here.
+        Preferences.Remove("DefaultDataGrid");
 
         Title = "IMAP Client";
     }
@@ -259,6 +270,7 @@ public partial class MainViewModel : BaseViewModel
             FilterFrom = filter.From;
             FilterDate = filter.Date;
             FilterAttachments = filter.Attachments;
+            SaveListOptions();
         }
     }
 
@@ -275,6 +287,54 @@ public partial class MainViewModel : BaseViewModel
         {
             SortField = sort.Field;
             SortDescending = sort.Descending;
+            SaveListOptions();
+        }
+    }
+
+    // Persisted per account so sort/filter survive an app restart (Preferences JSON).
+    private static string ListOptionsKey(int accountId) => $"EmailListOptions.{accountId}";
+
+    private sealed record PersistedListOptions(EmailSortResult Sort, EmailFilterResult Filter);
+
+    private void SaveListOptions()
+    {
+        if (SelectedAccount is null)
+        {
+            return;
+        }
+
+        var state = new PersistedListOptions(
+            new EmailSortResult(SortField, SortDescending),
+            new EmailFilterResult(FilterCategory, FilterFrom, FilterDate, FilterAttachments));
+        Preferences.Set(ListOptionsKey(SelectedAccount.Id), JsonSerializer.Serialize(state));
+    }
+
+    private void RestoreListOptions(int accountId)
+    {
+        var json = Preferences.Get(ListOptionsKey(accountId), string.Empty);
+        if (string.IsNullOrEmpty(json))
+        {
+            return;
+        }
+
+        try
+        {
+            var state = JsonSerializer.Deserialize<PersistedListOptions>(json);
+            if (state is null)
+            {
+                return;
+            }
+
+            SortField = state.Sort.Field;
+            SortDescending = state.Sort.Descending;
+            FilterCategory = state.Filter.Category;
+            FilterFrom = state.Filter.From;
+            FilterDate = state.Filter.Date;
+            FilterAttachments = state.Filter.Attachments;
+        }
+        catch (JsonException)
+        {
+            // Corrupt stored options: fall back to defaults
         }
     }
 
