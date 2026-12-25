@@ -24,7 +24,11 @@
 
             <!-- Header: subject, sender block (list-view style), chevron and copy on the right -->
             <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" RowSpacing="4">
-                <Border Grid.Row="0" Grid.RowSpan="3" WidthRequest="38" HeightRequest="38" StrokeThickness="0"
+                <!-- Title spans the full width, at the very left -->
+                <Label Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="{Binding Source={x:Reference ThisView}, Path=Email.Subject}"
+                       HorizontalOptions="Start" FontAttributes="Bold" FontSize="18" MaxLines="2" LineBreakMode="TailTruncation" />
+
+                <Border Grid.Row="1" Grid.RowSpan="2" WidthRequest="38" HeightRequest="38" StrokeThickness="0"
                         StrokeShape="RoundRectangle 19" VerticalOptions="Center"
                         Background="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay, Converter={StaticResource AvatarBrushConverter}}">
                     <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay, Converter={StaticResource AvatarInitialConverter}}"
@@ -32,10 +36,7 @@
                            HorizontalOptions="Center" VerticalOptions="Center" />
                 </Border>
 
-                <Label Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.Subject}"
-                       FontAttributes="Bold" FontSize="18" MaxLines="2" LineBreakMode="TailTruncation" />
-
-                <HorizontalStackLayout Grid.Column="2" Spacing="6" VerticalOptions="Center">
+                <HorizontalStackLayout Grid.Row="0" Grid.Column="2" Spacing="6" VerticalOptions="Center" HorizontalOptions="End">
                     <local:GlyphOnlyButton x:Name="ChevronButton" Glyph="&#xf078;" WidthRequest="34" HeightRequest="34"
                             Clicked="ChevronClicked" b:CursorBehavior.Cursor="Hand" />
                     <local:GlyphOnlyButton Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
@@ -45,7 +46,7 @@
 
                 <Label Grid.Row="1" Grid.Column="1"
                        Text="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay}"
-                       FontAttributes="Bold" LineBreakMode="TailTruncation" />
+                       FontAttributes="Bold" VerticalOptions="Center" LineBreakMode="TailTruncation" />
 
                 <Label Grid.Row="2" Grid.Column="1"
                        Text="{Binding Source={x:Reference ThisView}, Path=Email.To, StringFormat='To: {0}'}"
