@@ -226,6 +226,8 @@ public partial class MainViewModel : BaseViewModel
         {
             EmailSortField.From => Comparer<EmailViewModel>.Create((a, b) =>
                 string.Compare(a.FromDisplay, b.FromDisplay, StringComparison.OrdinalIgnoreCase)),
+            EmailSortField.To => Comparer<EmailViewModel>.Create((a, b) =>
+                string.Compare(a.To, b.To, StringComparison.OrdinalIgnoreCase)),
             EmailSortField.Subject => Comparer<EmailViewModel>.Create((a, b) =>
                 string.Compare(a.Subject, b.Subject, StringComparison.OrdinalIgnoreCase)),
             EmailSortField.Size => Comparer<EmailViewModel>.Create((a, b) =>

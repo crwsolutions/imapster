@@ -4,7 +4,7 @@ namespace Imapster.ViewModels;
 
 public partial class EmailSortPopupViewModel : ObservableObject, IQueryAttributable
 {
-    public string[] FieldOptions { get; } = ["From", "Date", "Subject", "Size"];
+    public string[] FieldOptions { get; } = ["From", "To", "Date", "Subject", "Size"];
     public string[] DirectionOptions { get; } = ["Ascending", "Descending"];
 
     [ObservableProperty]
@@ -17,8 +17,18 @@ public partial class EmailSortPopupViewModel : ObservableObject, IQueryAttributa
     {
         if (query.TryGetValue("current", out var currentObj) && currentObj is EmailSortResult current)
         {
-            SelectedFieldText = FieldOptions[(int)current.Field];
-            SelectedDirectionText = DirectionOptions[current.Descending ? 1 : 0];
+            // Date/descending is the implicit no-sort order (sync order ≈ newest first),
+            // so offer From/ascending as the suggested first sort instead of mirroring it.
+            if (current.Field == EmailSortField.Date && current.Descending)
+            {
+                SelectedFieldText = "From";
+                SelectedDirectionText = "Ascending";
+            }
+            else
+            {
+                SelectedFieldText = FieldOptions[(int)current.Field];
+                SelectedDirectionText = DirectionOptions[current.Descending ? 1 : 0];
+            }
         }
     }
 

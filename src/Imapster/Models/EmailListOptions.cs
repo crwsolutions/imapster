@@ -21,6 +21,7 @@ public enum EmailAttachmentFilter
 public enum EmailSortField
 {
     From,
+    To,
     Date,
     Subject,
     Size,
