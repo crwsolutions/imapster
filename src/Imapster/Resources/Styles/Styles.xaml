@@ -92,6 +92,17 @@
         <Setter Property="TextColor" Value="White" />
     </Style>
 
+    <!-- Pill-style chip used for the active email-list filters -->
+    <Style x:Key="ChipButton" TargetType="Button" BasedOn="{StaticResource ButtonImplicitStyle}">
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="12,4" />
+        <Setter Property="MinimumHeightRequest" Value="28" />
+        <Setter Property="MinimumWidthRequest" Value="0" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="BackgroundColor" Value="{StaticResource Gray600}" />
+        <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Gray100}}" />
+    </Style>
+
     <Style TargetType="CheckBox">
         <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource White}}" />
         <Setter Property="MinimumHeightRequest" Value="44"/>

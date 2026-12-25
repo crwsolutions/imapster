@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 namespace Imapster.ViewModels;
 
 [DebuggerDisplay("Email: From = {From}, Date = {Date} '{Subject}'")]
-public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatable<EmailViewModel>
+public partial class EmailViewModel : ObservableObject, IEquatable<EmailViewModel>
 {
     private IAttachmentService? _attachmentService;
     private IImapSyncService? _imapSyncService;
@@ -242,6 +242,14 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
 
     public bool HasAttachments => !string.IsNullOrWhiteSpace(Attachments);
 
+    public bool HasAiCategory => !string.IsNullOrWhiteSpace(AiCategory);
+
+    public bool HasDeleteMotivation => !string.IsNullOrWhiteSpace(AiDeleteMotivation);
+
+    public string AttachmentsSummary => HasAttachments
+        ? $"{AttachmentList.Count} {(AttachmentList.Count == 1 ? "attachment" : "attachments")}"
+        : "No attachments";
+
     public ObservableCollection<AttachmentViewModel> AttachmentList =>
         string.IsNullOrWhiteSpace(Attachments)
             ? []
@@ -352,37 +360,6 @@ public partial class EmailViewModel : ObservableObject, IDataGridItem, IEquatabl
             Attachments = attachmentsString
         };
     }
-
-    public object? GetValue(string key) => key switch
-    {
-        nameof(FromDisplay) => FromDisplay,
-        nameof(From) => From,
-        nameof(To) => To,
-        nameof(Cc) => Cc,
-        nameof(Bcc) => Bcc,
-        nameof(ReturnPath) => ReturnPath,
-        nameof(MessageId) => MessageId,
-        nameof(EnvelopeTo) => EnvelopeTo,
-        nameof(DeliveredTo) => DeliveredTo,
-        nameof(DkimDomain) => DkimDomain,
-        nameof(SpfResult) => SpfResult,
-        nameof(OriginIp) => OriginIp,
-        nameof(OriginHost) => OriginHost,
-        nameof(AiDelete) => AiDelete,
-        nameof(Id) => Id,
-        nameof(Date) => Date,
-        nameof(Subject) => Subject,
-        nameof(Body) => Body,
-        nameof(IsRead) => IsRead,
-        nameof(FolderId) => FolderId,
-        nameof(AccountId) => AccountId,
-        nameof(AiSummary) => AiSummary,
-        nameof(Size) => Size,
-        nameof(Attachments) => Attachments,
-        nameof(AiCategory) => AiCategory,
-        nameof(AiDeleteMotivation) => AiDeleteMotivation,
-        _ => null,
-    };
 
     override public int GetHashCode() => HashCode.Combine(Id, FolderId, AccountId);
 

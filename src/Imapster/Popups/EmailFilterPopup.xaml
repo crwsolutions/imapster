@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<toolkit:Popup xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+               xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+               xmlns:toolkit="http://schemas.microsoft.com/dotnet/2022/maui/toolkit"
+               xmlns:vm="clr-namespace:Imapster.ViewModels"
+               xmlns:models="clr-namespace:Imapster.Models"
+               x:DataType="vm:EmailFilterPopupViewModel"
+               x:TypeArguments="models:EmailFilterResult"
+               x:Class="Imapster.Popups.EmailFilterPopup"
+               Background="{StaticResource Gray900}" WidthRequest="380">
+    <ScrollView Padding="16">
+        <VerticalStackLayout Spacing="14">
+            <Label Text="Filters" FontSize="22" FontAttributes="Bold" />
+
+            <VerticalStackLayout Spacing="4">
+                <Label Text="Category" FontSize="12" />
+                <Picker ItemsSource="{Binding CategoryOptions}"
+                        SelectedItem="{Binding SelectedCategory}"
+                        Title="All" />
+            </VerticalStackLayout>
+
+            <VerticalStackLayout Spacing="4">
+                <Label Text="From" FontSize="12" />
+                <Entry Placeholder="Sender name or address"
+                       Text="{Binding FromText}" />
+            </VerticalStackLayout>
+
+            <VerticalStackLayout Spacing="4">
+                <Label Text="Date" FontSize="12" />
+                <Picker ItemsSource="{Binding DateOptions}"
+                        SelectedItem="{Binding SelectedDateText}" />
+            </VerticalStackLayout>
+
+            <VerticalStackLayout Spacing="4">
+                <Label Text="Attachments" FontSize="12" />
+                <Picker ItemsSource="{Binding AttachmentOptions}"
+                        SelectedItem="{Binding SelectedAttachmentText}" />
+            </VerticalStackLayout>
+
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,8,0,0">
+                <Button Grid.Column="0" Text="Reset" WidthRequest="100"
+                        Style="{StaticResource NeutralButton}"
+                        Command="{Binding ResetCommand}" />
+                <Button Grid.Column="2" Text="Cancel" WidthRequest="100"
+                        Style="{StaticResource NeutralButton}"
+                        Clicked="CancelButtonClicked" />
+                <Button Grid.Column="3" Text="Apply" WidthRequest="100"
+                        Clicked="ApplyButtonClicked" />
+            </Grid>
+        </VerticalStackLayout>
+    </ScrollView>
+</toolkit:Popup>

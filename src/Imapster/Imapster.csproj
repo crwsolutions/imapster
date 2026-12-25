@@ -73,6 +73,7 @@
 	<ItemGroup>
 		<PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="11.0.0" />
 		<PackageReference Include="Microsoft.Maui.Controls" Version="11.0.10" />
+		<PackageReference Include="Microsoft.Maui.DevFlow.Agent" Version="0.1.0-preview.14.26555.2" Condition="'$(Configuration)' == 'Debug'" />
 		<PackageReference Include="MailKit" Version="5.0.0" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="11.0.0" />
 		<PackageReference Include="CommunityToolkit.Maui" Version="17.0.0" />

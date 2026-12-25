@@ -3,6 +3,9 @@ using Imapster.Popups;
 using Imapster.Repositories;
 using Imapster.Services;
 using Microsoft.Extensions.AI;
+#if DEBUG
+using Microsoft.Maui.DevFlow.Agent;
+#endif
 using OpenAI;
 using SkiaSharp.Views.Maui.Controls.Hosting;
 using System.ClientModel;
@@ -70,6 +73,7 @@ namespace Imapster
 
 #if DEBUG
             builder.Logging.AddDebug();
+            builder.AddMauiDevFlowAgent();
 #endif
             //Window
             builder.Services.AddSingleton<AppWindow>();
@@ -93,6 +97,8 @@ namespace Imapster
             builder.Services.AddTransientPopup<AddAccountPopup, AccountEditorViewModel>();
             builder.Services.AddTransientPopup<EditAccountPopup, AccountEditorViewModel>();
             builder.Services.AddTransientPopup<CancelAiPopup, CancelAiViewModel>();
+            builder.Services.AddTransientPopup<EmailFilterPopup, EmailFilterPopupViewModel>();
+            builder.Services.AddTransientPopup<EmailSortPopup, EmailSortPopupViewModel>();
 
             var app = builder.Build();
 

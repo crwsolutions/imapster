@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentView xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:cv="clr-namespace:Imapster.ContentViews"
+             xmlns:vm="clr-namespace:Imapster.ViewModels"
+             x:DataType="vm:MainViewModel"
+             x:Class="Imapster.ContentViews.EmailListView">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" Background="{StaticResource EmailListBackground}">
+
+        <!-- Header: title, message count, selection actions -->
+        <Grid ColumnDefinitions="*,Auto" Padding="14,10,10,6" ColumnSpacing="8">
+            <Label Text="Emails" FontSize="18" FontAttributes="Bold" VerticalOptions="Center" />
+            <HorizontalStackLayout Grid.Column="1" Spacing="6" VerticalOptions="Center">
+                <Label Text="{Binding RowCount, StringFormat='{}{0} messages'}" FontSize="12" VerticalTextAlignment="Center" />
+                <cv:GlyphOnlyButton Glyph="&#xf14e;" WidthRequest="34" HeightRequest="34"
+                                    Command="{Binding SelectAllCommand}" />
+                <cv:GlyphOnlyButton Glyph="&#xf00d;" WidthRequest="34" HeightRequest="34"
+                                    Command="{Binding ClearSelectionCommand}" />
+            </HorizontalStackLayout>
+        </Grid>
+
+        <!-- Search + filter/sort access -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Padding="12,0,12,8">
+            <Entry Placeholder="Search emails..." HeightRequest="38"
+                   Text="{Binding SearchText}" />
+            <cv:GlyphMaterialButton Grid.Column="1" Glyph="&#xf0b0;" Text="Filters"
+                                    WidthRequest="112" Background="{StaticResource Gray600}"
+                                    Command="{Binding ShowFilterPopupCommand}" />
+            <cv:GlyphMaterialButton Grid.Column="2" Glyph="&#xf0dc;" Text="Sort"
+                                    WidthRequest="96" Background="{StaticResource Gray600}"
+                                    Command="{Binding ShowSortPopupCommand}" />
+        </Grid>
+
+        <!-- Active filter chips; tapping any chip opens the filter popup -->
+        <HorizontalStackLayout Grid.Row="2" Spacing="8" Padding="12,0,12,10">
+            <Button Text="{Binding CategoryChipText}" Style="{StaticResource ChipButton}"
+                    Command="{Binding ShowFilterPopupCommand}" />
+            <Button Text="{Binding FromChipText}" Style="{StaticResource ChipButton}"
+                    Command="{Binding ShowFilterPopupCommand}" />
+            <Button Text="{Binding DateChipText}" Style="{StaticResource ChipButton}"
+                    Command="{Binding ShowFilterPopupCommand}" />
+            <Button Text="{Binding AttachmentsChipText}" Style="{StaticResource ChipButton}"
+                    Command="{Binding ShowFilterPopupCommand}" />
+        </HorizontalStackLayout>
+
+        <!-- Email cards -->
+        <CollectionView Grid.Row="3" ItemsSource="{Binding FilteredEmails}"
+                        SelectionMode="None" ItemsUpdatingScrollMode="KeepScrollOffset">
+            <CollectionView.EmptyView>
+                <Label Text="No emails" HorizontalOptions="Center" Margin="0,24" />
+            </CollectionView.EmptyView>
+            <CollectionView.ItemTemplate>
+                <DataTemplate x:DataType="vm:EmailViewModel">
+                    <Grid RowDefinitions="*,1">
+                        <Grid.GestureRecognizers>
+                            <TapGestureRecognizer Tapped="OnRowTapped" />
+                        </Grid.GestureRecognizers>
+                        <Grid Padding="12,10" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4"
+                              Background="{Binding IsSelected, Converter={StaticResource BoolToSelectionColorConverter}}">
+
+                            <!-- Sender row: avatar, name, To, date, size, attachment icon -->
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                <Border WidthRequest="38" HeightRequest="38" StrokeThickness="0"
+                                        StrokeShape="RoundRectangle 19" VerticalOptions="Center"
+                                        Background="{Binding FromDisplay, Converter={StaticResource AvatarBrushConverter}}">
+                                    <Label Text="{Binding FromDisplay, Converter={StaticResource AvatarInitialConverter}}"
+                                           TextColor="White" FontAttributes="Bold" FontSize="15"
+                                           HorizontalOptions="Center" VerticalOptions="Center" />
+                                </Border>
+                                <VerticalStackLayout Grid.Column="1" Spacing="1" VerticalOptions="Center">
+                                    <Label Text="{Binding FromDisplay, Mode=OneTime}" LineBreakMode="TailTruncation"
+                                           FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" />
+                                    <Label Text="{Binding To, StringFormat='To: {0}', Mode=OneTime}"
+                                           FontSize="12" TextColor="{StaticResource Gray400}" LineBreakMode="TailTruncation" />
+                                </VerticalStackLayout>
+                                <VerticalStackLayout Grid.Column="2" Spacing="2" HorizontalOptions="End" VerticalOptions="Center">
+                                    <Label Text="{Binding Date, StringFormat='{0:d MMM yyyy}', Mode=OneTime}"
+                                           HorizontalOptions="End" FontSize="13"
+                                           FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" />
+                                    <HorizontalStackLayout Spacing="4" HorizontalOptions="End">
+                                        <Label Text="&#xf0c6;" FontFamily="FontAwesomeSolid" FontSize="11"
+                                               VerticalTextAlignment="Center"
+                                               IsVisible="{Binding HasAttachments, Mode=OneTime}" />
+                                        <Label Text="{Binding FormattedSize, Mode=OneTime}"
+                                               FontSize="11" TextColor="{StaticResource Gray400}" />
+                                    </HorizontalStackLayout>
+                                </VerticalStackLayout>
+                            </Grid>
+
+                            <!-- Subject -->
+                            <Label Grid.Row="1" Text="{Binding Subject, Mode=OneTime}"
+                                   MaxLines="1" LineBreakMode="TailTruncation"
+                                   FontAttributes="{Binding IsRead, Converter={StaticResource BoolToBoldConverter}, Mode=OneTime}" />
+
+                            <!-- Category chip + attachment summary -->
+                            <HorizontalStackLayout Grid.Row="2" Spacing="8">
+                                <Grid HeightRequest="20" IsVisible="{Binding HasAiCategory, Mode=OneTime}">
+                                    <BoxView CornerRadius="10"
+                                             BackgroundColor="{Binding AiCategory, Converter={StaticResource AiBackgroundConverter}, Mode=OneWay}" />
+                                    <Label Text="{Binding AiCategory, Mode=OneWay}" FontSize="11" Margin="8,0,8,0"
+                                           VerticalOptions="Center" HorizontalOptions="Center"
+                                           TextColor="{Binding AiCategory, Converter={StaticResource AiForegroundConverter}, Mode=OneWay}" />
+                                </Grid>
+                                <Label Text="{Binding AttachmentsSummary, Mode=OneTime}" FontSize="11"
+                                       TextColor="{StaticResource Gray400}" VerticalOptions="Center" />
+                            </HorizontalStackLayout>
+
+                            <!-- AI delete motivation preview -->
+                            <Label Grid.Row="3" Text="{Binding AiDeleteMotivation, StringFormat='Delete reason: {0}', Mode=OneWay}"
+                                   FontSize="11" TextColor="{StaticResource Gray500}"
+                                   MaxLines="2" LineBreakMode="TailTruncation"
+                                   IsVisible="{Binding HasDeleteMotivation, Mode=OneTime}" />
+                        </Grid>
+                        <BoxView Grid.Row="1" HeightRequest="1" Background="{StaticResource Gray600}" />
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+        </CollectionView>
+    </Grid>
+</ContentView>
