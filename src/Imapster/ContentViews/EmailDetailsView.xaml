@@ -119,55 +119,58 @@
                     </VerticalStackLayout>
                 </Border>
 
-            <!-- Body -->
+            <!-- Body: the mail card, with the attachments as part of the mail -->
             <Border StrokeShape="RoundRectangle 6"  StrokeThickness="0" Grid.Row="2" Padding="6" Background="White">
-                <Grid>
-                    <ScrollView VerticalScrollBarVisibility="Always" x:Name="HtmlContentGrid" VerticalOptions="Start">
-                        <Grid x:Name="BodyScrollContent">
-                            <viewer:HtmlViewer x:Name="BodyViewer" Html="{Binding Source={x:Reference ThisView}, Path=Email.BodyHtml}" />
+                <Grid RowDefinitions="*, Auto">
+                    <Grid>
+                        <ScrollView VerticalScrollBarVisibility="Always" x:Name="HtmlContentGrid" VerticalOptions="Start">
+                            <Grid x:Name="BodyScrollContent">
+                                <viewer:HtmlViewer x:Name="BodyViewer" Html="{Binding Source={x:Reference ThisView}, Path=Email.BodyHtml}" />
+                            </Grid>
+                        </ScrollView>
+                        <ScrollView VerticalScrollBarVisibility="Always" VerticalOptions="Start" x:Name="RawContentScroll">
+                            <Label x:Name="RawContentGrid" IsVisible="False"  TextColor="{StaticResource Gray950}" />
+                        </ScrollView>
+                    </Grid>
+
+                    <!-- The whole attachments block only shows when the email has attachments -->
+                    <VerticalStackLayout Grid.Row="1" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasAttachments}">
+                        <BoxView HeightRequest="1" Background="{StaticResource Gray300}" Margin="0,8,0,4" />
+                        <Grid ColumnDefinitions="*, auto" ColumnSpacing="8" VerticalOptions="Center" Margin="0,0,0,6">
+                            <Label Grid.Column="0" Text="Attachments" FontAttributes="Bold" TextColor="{StaticResource Gray950}" VerticalTextAlignment="Center" />
+                            <local:GlyphOnlyButton Grid.Column="1" Glyph="&#xe4b8;" TextColor="{StaticResource Gray600}" ButtonColor="Transparent" WidthRequest="34" HeightRequest="34"
+                                    Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAllAttachmentsCommand}"
+                                    IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
+                                    b:CursorBehavior.Cursor="Hand" />
                         </Grid>
-                    </ScrollView>
-                    <ScrollView VerticalScrollBarVisibility="Always" VerticalOptions="Start" x:Name="RawContentScroll">
-                        <Label x:Name="RawContentGrid" IsVisible="False"  TextColor="{StaticResource Gray950}" />
-                    </ScrollView>
+                        <CollectionView ItemsSource="{Binding Source={x:Reference ThisView}, Path=Email.AttachmentList, Mode=OneWay}" Margin="0,0,0,6">
+                            <CollectionView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AttachmentViewModel">
+                                    <Border StrokeShape="RoundRectangle 12" StrokeThickness="1" Stroke="{StaticResource Gray300}" Background="{StaticResource Gray100}" VerticalOptions="Start" Padding="12,8" Margin="0,0,0,6">
+                                        <Grid ColumnDefinitions="Auto, *, Auto, Auto" ColumnSpacing="10" VerticalOptions="Center">
+                                            <Label Text="&#xf0c6;" FontFamily="FontAwesomeSolid" VerticalTextAlignment="Center" TextColor="{StaticResource Gray500}" />
+                                            <Label Text="{Binding FileName}" Grid.Column="1" VerticalTextAlignment="Center" TextColor="{StaticResource Gray950}" LineBreakMode="TailTruncation" />
+                                            <local:GlyphOnlyButton Grid.Column="2" Glyph="&#xf019;" TextColor="{StaticResource Gray600}" ButtonColor="Transparent" WidthRequest="34" HeightRequest="34"
+                                                    Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAttachmentCommand}"
+                                                    CommandParameter="{Binding .}"
+                                                    IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
+                                                    b:CursorBehavior.Cursor="Hand" />
+                                            <local:GlyphOnlyButton Grid.Column="3" Glyph="&#xf35d;" TextColor="{StaticResource Gray600}" ButtonColor="Transparent" WidthRequest="34" HeightRequest="34"
+                                                    Command="{Binding Source={x:Reference ThisView}, Path=Email.OpenAttachmentCommand}"
+                                                    CommandParameter="{Binding .}"
+                                                    IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
+                                                    b:CursorBehavior.Cursor="Hand" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </CollectionView.ItemTemplate>
+                        </CollectionView>
+                    </VerticalStackLayout>
                 </Grid>
             </Border>
 
-            <!-- attachments and AI information -->
+            <!-- AI information -->
             <VerticalStackLayout Grid.Row="3">
-                <!-- The whole attachments block only shows when the email has attachments -->
-                <VerticalStackLayout IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasAttachments}">
-                <Grid ColumnDefinitions="*, auto" ColumnSpacing="8" VerticalOptions="Center" Margin="0,5,0,8">
-                    <Label Grid.Column="0" Text="Attachments" FontAttributes="Bold" VerticalTextAlignment="Center" />
-                    <local:GlyphOnlyButton Grid.Column="1" Glyph="&#xe4b8;" TextColor="White" WidthRequest="34" HeightRequest="34"
-                            Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAllAttachmentsCommand}"
-                            IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                            b:CursorBehavior.Cursor="Hand" />
-                </Grid>
-                <CollectionView ItemsSource="{Binding Source={x:Reference ThisView}, Path=Email.AttachmentList, Mode=OneWay}" Margin="0,0,0,10">
-                    <CollectionView.ItemTemplate>
-                        <DataTemplate x:DataType="vm:AttachmentViewModel">
-                            <Border StrokeShape="RoundRectangle 12" StrokeThickness="1" Stroke="#1B2437" Background="#121A2C" VerticalOptions="Start" Padding="12,8" Margin="0,0,0,6">
-                                <Grid ColumnDefinitions="Auto, *, Auto, Auto" ColumnSpacing="10" VerticalOptions="Center">
-                                    <Label Text="&#xf0c6;" FontFamily="FontAwesomeSolid" VerticalTextAlignment="Center" TextColor="{StaticResource Gray400}" />
-                                    <Label Text="{Binding FileName}" Grid.Column="1" VerticalTextAlignment="Center" LineBreakMode="TailTruncation" />
-                                    <local:GlyphOnlyButton Grid.Column="2" Glyph="&#xf019;" TextColor="White" WidthRequest="34" HeightRequest="34"
-                                            Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAttachmentCommand}"
-                                            CommandParameter="{Binding .}"
-                                            IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                                            b:CursorBehavior.Cursor="Hand" />
-                                    <local:GlyphOnlyButton Grid.Column="3" Glyph="&#xf35d;" TextColor="White" WidthRequest="34" HeightRequest="34"
-                                            Command="{Binding Source={x:Reference ThisView}, Path=Email.OpenAttachmentCommand}"
-                                            CommandParameter="{Binding .}"
-                                            IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                                            b:CursorBehavior.Cursor="Hand" />
-                                </Grid>
-                            </Border>
-                        </DataTemplate>
-                    </CollectionView.ItemTemplate>
-                </CollectionView>
-                </VerticalStackLayout>
-
                 <HorizontalStackLayout Margin="0,4,0,0">
                     <Label Text="&#xe2ca;" FontFamily="FontAwesomeSolid" FontAttributes="Bold" VerticalTextAlignment="Center" Margin="8,3,12,0" FontSize="24" TextColor="{StaticResource Primary}" />
                     <Label Text="AI INFORMATION" VerticalOptions="Center" VerticalTextAlignment="Center" FontSize="18" TextColor="{StaticResource Primary}"  />
