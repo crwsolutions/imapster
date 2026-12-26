@@ -75,7 +75,7 @@
 
             <!-- Expandable address + auth block: revealed by the chevron -->
             <Border x:Name="DetailsExpandedGrid" Grid.Row="1" IsVisible="False"
-                        StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="#121A2C" Padding="14,10">
+                        StrokeShape="RoundRectangle 12" StrokeThickness="0" Background="{StaticResource DetailsCardBackground}" Padding="14,10">
                     <VerticalStackLayout Spacing="10">
                         <Grid x:Name="FromToDetailsGrid" ColumnDefinitions="80, *, auto" RowDefinitions="auto,auto,auto,auto" RowSpacing="8">
                             <Label Grid.Row="0" Text="From:" Margin="0,4,0,0" />
@@ -192,19 +192,19 @@
                 </HorizontalStackLayout>
 
                 <Grid ColumnDefinitions="Auto, *, Auto" RowDefinitions="auto, auto, auto, auto" RowSpacing="12" ColumnSpacing="12">
-                    <Border Stroke="#1B2437" Background="#121A2C" StrokeShape="RoundRectangle 12" Padding="12" Grid.ColumnSpan="2">
+                    <Border Stroke="{StaticResource DetailsCardStroke}" Background="{StaticResource DetailsCardBackground}" StrokeShape="RoundRectangle 12" Padding="12" Grid.ColumnSpan="2">
                         <VerticalStackLayout>
                             <Label Text="Summary" TextTransform="Uppercase" FontAttributes="Bold" Margin="0,0,0,8" />
                             <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.AiSummary}" />
                         </VerticalStackLayout>
                     </Border>
-                    <Border Stroke="#1B2437" Background="#121A2C" StrokeShape="RoundRectangle 12" Padding="12" Grid.Column="2">
+                    <Border Stroke="{StaticResource DetailsCardStroke}" Background="{StaticResource DetailsCardBackground}" StrokeShape="RoundRectangle 12" Padding="12" Grid.Column="2">
                         <VerticalStackLayout>
                             <Label Text="Category" TextTransform="Uppercase" FontAttributes="Bold" Margin="0,0,0,8" />
                             <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.AiCategory}"  />
                         </VerticalStackLayout>
                     </Border>
-                    <Border Stroke="#1B2437" Background="#121A2C" StrokeShape="RoundRectangle 12" Padding="12" Grid.Row="1">
+                    <Border Stroke="{StaticResource DetailsCardStroke}" Background="{StaticResource DetailsCardBackground}" StrokeShape="RoundRectangle 12" Padding="12" Grid.Row="1">
                         <VerticalStackLayout>
                             <Label Text="Delete ?" TextTransform="Uppercase" FontAttributes="Bold" Margin="0,0,0,12"/>
                             <Grid ColumnDefinitions="22, *">
@@ -215,7 +215,7 @@
                             </Grid>
                         </VerticalStackLayout>
                     </Border>
-                    <Border Stroke="#1B2437" Background="#121A2C" StrokeShape="RoundRectangle 12" Padding="12" Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="1">
+                    <Border Stroke="{StaticResource DetailsCardStroke}" Background="{StaticResource DetailsCardBackground}" StrokeShape="RoundRectangle 12" Padding="12" Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="1">
                         <VerticalStackLayout>
                             <Label Text="Motivation" TextTransform="Uppercase" FontAttributes="Bold" Margin="0,0,0,8" />
                             <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.AiDeleteMotivation}" FontAttributes="Italic" />

@@ -21,7 +21,9 @@
     <Color x:Key="MidnightBlue">#190649</Color>
     <Color x:Key="OffBlack">#1f1f1f</Color>
     <Color x:Key="EmailListBackground">#2A2B2D</Color>
-    <Color x:Key="EmailDetailsBackground">#060B1D</Color>
+    <Color x:Key="EmailDetailsBackground">#2A2B2D</Color>
+    <Color x:Key="DetailsCardBackground">#333437</Color>
+    <Color x:Key="DetailsCardStroke">#3F4043</Color>
 
     <Color x:Key="Gray100">#E1E1E1</Color>
     <Color x:Key="Gray200">#C8C8C8</Color>
