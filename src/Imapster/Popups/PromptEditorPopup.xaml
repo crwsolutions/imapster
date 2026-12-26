@@ -53,11 +53,11 @@
 
                 <!-- Buttons -->
                 <HorizontalStackLayout Grid.Row="1" Grid.Column="1" HorizontalOptions="Center" Spacing="10" Margin="0,20,0,0">
-                    <Button Text="Reset to Default" 
+                    <Button Text="Reset to Default" ToolTipProperties.Text="Restore the default prompts"
                         Command="{Binding ResetToDefaultCommand}"
                         Style="{StaticResource NeutralButton}"
                         WidthRequest="150" />
-                    <Button Text="Save" 
+                    <Button Text="Save" ToolTipProperties.Text="Save prompts"
                         Command="{Binding SaveCommand}"
                         Style="{StaticResource SuccessButton}"
                         WidthRequest="150" />

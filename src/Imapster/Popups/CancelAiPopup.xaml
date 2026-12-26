@@ -15,7 +15,7 @@
             <HorizontalStackLayout Spacing="15" HorizontalOptions="Center">
                 <ActivityIndicator IsRunning="True" Color="White" />
                 <Button Text="Cancel"
-                        Command="{Binding CancelCommand}"
+                        Command="{Binding CancelCommand}" ToolTipProperties.Text="Cancel AI classification"
                         Style="{StaticResource DangerButton}"
                         WidthRequest="100" />
             </HorizontalStackLayout>

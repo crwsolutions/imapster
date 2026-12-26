@@ -38,10 +38,12 @@
 
                 <HorizontalStackLayout Grid.Row="0" Grid.Column="2" Spacing="6" VerticalOptions="Center" HorizontalOptions="End">
                     <local:GlyphOnlyButton x:Name="ChevronButton" Glyph="&#xf078;" WidthRequest="34" HeightRequest="34"
-                            Clicked="ChevronClicked" b:CursorBehavior.Cursor="Hand" />
+                            Clicked="ChevronClicked" b:CursorBehavior.Cursor="Hand"
+                            ToolTipProperties.Text="Show or hide sender details" />
                     <local:GlyphOnlyButton Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyRawBodyCommand}"
-                            b:CursorBehavior.Cursor="Hand" WidthRequest="34" HeightRequest="34" />
+                            b:CursorBehavior.Cursor="Hand" WidthRequest="34" HeightRequest="34"
+                            ToolTipProperties.Text="Copy raw body to clipboard" />
                 </HorizontalStackLayout>
 
                 <Label Grid.Row="1" Grid.Column="1"
@@ -70,13 +72,13 @@
                             <local:GlyphOnlyButton Grid.Row="0" Grid.Column="2" Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
                                 Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyAddressCommand}"
                                 CommandParameter="From" b:CursorBehavior.Cursor="Hand"
-                                Margin="8,0,0,0" />
+                                Margin="8,0,0,0" ToolTipProperties.Text="Copy From address" />
                             <Label Grid.Row="1" Text="To:" Margin="0,4,0,0" />
                             <Label Grid.Row="1" Grid.Column="1" Text="{Binding Source={x:Reference ThisView}, Path=Email.To}" Margin="5,4,0,0" />
                             <local:GlyphOnlyButton Grid.Row="1" Grid.Column="2" Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
                                 Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyAddressCommand}"
                                 CommandParameter="To" b:CursorBehavior.Cursor="Hand"
-                                Margin="8,0,0,0" />
+                                Margin="8,0,0,0" ToolTipProperties.Text="Copy To address" />
 
                             <!-- Cc row: visible only when there is a Cc -->
                             <Label Grid.Row="2" Text="Cc:" Margin="0,4,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasCc}" />
@@ -85,7 +87,8 @@
                                 Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyAddressCommand}"
                                 CommandParameter="Cc" b:CursorBehavior.Cursor="Hand"
                                 Margin="8,0,0,0"
-                                IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasCc}" />
+                                IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasCc}"
+                                ToolTipProperties.Text="Copy Cc address" />
 
                             <!-- Bcc row: visible only when there is a Bcc -->
                             <Label Grid.Row="3" Text="Bcc:" Margin="0,4,0,0" IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasBcc}" />
@@ -94,7 +97,8 @@
                                 Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyAddressCommand}"
                                 CommandParameter="Bcc" b:CursorBehavior.Cursor="Hand"
                                 Margin="8,0,0,0"
-                                IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasBcc}" />
+                                IsVisible="{Binding Source={x:Reference ThisView}, Path=Email.HasBcc}"
+                                ToolTipProperties.Text="Copy Bcc address" />
                         </Grid>
 
                         <!-- Sender-auth provenance block -->
@@ -141,7 +145,7 @@
                             <local:GlyphOnlyButton Grid.Column="1" Glyph="&#xe4b8;" TextColor="{StaticResource Gray600}" ButtonColor="Transparent" WidthRequest="34" HeightRequest="34"
                                     Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAllAttachmentsCommand}"
                                     IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                                    b:CursorBehavior.Cursor="Hand" />
+                                    b:CursorBehavior.Cursor="Hand" ToolTipProperties.Text="Archive all attachments" />
                         </Grid>
                         <CollectionView ItemsSource="{Binding Source={x:Reference ThisView}, Path=Email.AttachmentList, Mode=OneWay}" Margin="0,0,0,6">
                             <CollectionView.ItemTemplate>
@@ -154,12 +158,12 @@
                                                     Command="{Binding Source={x:Reference ThisView}, Path=Email.ArchiveAttachmentCommand}"
                                                     CommandParameter="{Binding .}"
                                                     IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                                                    b:CursorBehavior.Cursor="Hand" />
+                                                    b:CursorBehavior.Cursor="Hand" ToolTipProperties.Text="Archive this attachment" />
                                             <local:GlyphOnlyButton Grid.Column="3" Glyph="&#xf35d;" TextColor="{StaticResource Gray600}" ButtonColor="Transparent" WidthRequest="34" HeightRequest="34"
                                                     Command="{Binding Source={x:Reference ThisView}, Path=Email.OpenAttachmentCommand}"
                                                     CommandParameter="{Binding .}"
                                                     IsEnabled="{Binding Source={x:Reference ThisView}, Path=Email.CanArchiveAll}"
-                                                    b:CursorBehavior.Cursor="Hand" />
+                                                    b:CursorBehavior.Cursor="Hand" ToolTipProperties.Text="Open attachment" />
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
@@ -213,12 +217,12 @@
                         Command="{Binding Source={x:Reference ThisView}, Path=Email.RedoAiClassificationCommand}"
                         Background="{StaticResource Primary}" 
                         TextColor="White" 
-                        WidthRequest="150" />
+                        WidthRequest="150" ToolTipProperties.Text="Redo the AI classification" />
                     <local:GlyphMaterialButton Text="Re-fetch" Glyph="&#xf0ed;"
                         Command="{Binding Source={x:Reference ThisView}, Path= Email.ReFetchEmailCommand}"
                         Background="{StaticResource Tertiary}" 
                         TextColor="White" 
-                        WidthRequest="150" />
+                        WidthRequest="150" ToolTipProperties.Text="Re-fetch the email from the server" />
                 </HorizontalStackLayout>
             </VerticalStackLayout>
         </Grid>

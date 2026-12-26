@@ -33,15 +33,15 @@
                 <Label Text="Archive Path:" Grid.Column="0" Grid.Row="6" VerticalOptions="Center" />
                 <HorizontalStackLayout Grid.Column="1" Grid.Row="6" Spacing="5">
                     <Entry Text="{Binding Account.AttachmentArchivePath}" IsEnabled="False" />
-                    <Button Text="Browse" Command="{Binding BrowseCommand}" WidthRequest="80" />
+                    <Button Text="Browse" Command="{Binding BrowseCommand}" WidthRequest="80" ToolTipProperties.Text="Browse for the archive folder" />
                 </HorizontalStackLayout>
             </Grid>
             
             <HorizontalStackLayout HorizontalOptions="Center" Spacing="10" Margin="0,20,0,0">
-                <Button Text="Save" WidthRequest="150" 
+                <Button Text="Save" WidthRequest="150" ToolTipProperties.Text="Save account"
                         Clicked="OnSaveClicked" 
                         Style="{StaticResource SuccessButton}" />
-                <Button Text="Cancel" WidthRequest="150"
+                <Button Text="Cancel" WidthRequest="150" ToolTipProperties.Text="Cancel without saving"
                         Clicked="OnCancelClicked" 
                         Style="{StaticResource NeutralButton}" />
             </HorizontalStackLayout>
