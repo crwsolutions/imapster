@@ -9,9 +9,11 @@ namespace Imapster.Diagnostics;
 /// </summary>
 public static class LoadTrace
 {
+#if DEBUG
     private static readonly object Gate = new();
 
     private static string? LogPath;
+#endif
 
     public static void Log(string message)
     {

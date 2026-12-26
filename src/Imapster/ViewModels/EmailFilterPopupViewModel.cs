@@ -7,9 +7,6 @@ public partial class EmailFilterPopupViewModel : ObservableObject, IQueryAttribu
     public string[] DateOptions { get; } = ["Any time", "Today", "This week", "This month"];
     public string[] AttachmentOptions { get; } = ["Any", "With attachments", "Without attachments"];
 
-    private EmailDateFilter _dateFilter = EmailDateFilter.AnyTime;
-    private EmailAttachmentFilter _attachmentFilter = EmailAttachmentFilter.Any;
-
     [ObservableProperty]
     public partial List<string> CategoryOptions { get; set; } = [];
 
