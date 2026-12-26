@@ -59,9 +59,6 @@ namespace Imapster
                     fonts.AddFont("Inter.ttf", "Inter");
                 })
                 .AddViews()
-                //.Services.AddChatClient(ChatClientBuilderChatClientExtensions.AsBuilder(new OllamaApiClient(endpoint, modelId))
-                //    .UseFunctionInvocation()
-                //    .Build());
                 .Services.AddChatClient(new OpenAIClient(
                     new ApiKeyCredential("dummy"), // llama.cpp requires one, value ignored
                     new OpenAIClientOptions { Endpoint = new Uri(endpoint) })
