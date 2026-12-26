@@ -8,7 +8,6 @@
             Title="Imapster"
             BackgroundColor="{StaticResource Primary}"
             ForegroundColor="White"
-            HeightRequest="40"
             Icon="icontoolbar.png"/>
     </Window.TitleBar>
 </Window>
