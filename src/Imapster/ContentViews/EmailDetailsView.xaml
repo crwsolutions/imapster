@@ -20,7 +20,7 @@
         </Grid>
 
         <!-- Email details content -->
-        <Grid RowDefinitions="auto,auto,*,auto" x:Name="DetailsScrollView" IsVisible="False" RowSpacing="12">
+        <Grid RowDefinitions="auto,auto,*,auto" x:Name="DetailsScrollView" IsVisible="False" RowSpacing="8">
 
             <!-- Header: subject, sender block (list-view style), chevron and copy on the right -->
             <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" RowSpacing="4">
@@ -175,12 +175,12 @@
 
             <!-- AI information -->
             <VerticalStackLayout Grid.Row="3">
-                <HorizontalStackLayout Margin="0,4,0,0">
-                    <Label Text="&#xe2ca;" FontFamily="FontAwesomeSolid" FontAttributes="Bold" VerticalTextAlignment="Center" Margin="8,3,12,0" FontSize="24" TextColor="{StaticResource Primary}" />
-                    <Label Text="AI INFORMATION" VerticalOptions="Center" VerticalTextAlignment="Center" FontSize="18" TextColor="{StaticResource Primary}"  />
+                <HorizontalStackLayout Margin="8,4,0,4" Spacing="8">
+                    <Label Text="&#xf544;" FontFamily="FontAwesomeSolid" FontAttributes="Bold" VerticalTextAlignment="Center"  FontSize="18" TextColor="{StaticResource Primary}" />
+                    <Label Text="AI information" VerticalOptions="Center" VerticalTextAlignment="Center" FontSize="16" TextColor="{StaticResource Primary}"  />
                 </HorizontalStackLayout>
 
-                <Grid ColumnDefinitions="Auto, *, Auto" RowDefinitions="auto, auto, auto, auto" Margin="0,5,0,5" RowSpacing="12" ColumnSpacing="12">
+                <Grid ColumnDefinitions="Auto, *, Auto" RowDefinitions="auto, auto, auto, auto" RowSpacing="12" ColumnSpacing="12">
                     <Border Stroke="#1B2437" Background="#121A2C" StrokeShape="RoundRectangle 12" Padding="12" Grid.ColumnSpan="2">
                         <VerticalStackLayout>
                             <Label Text="Summary" TextTransform="Uppercase" FontAttributes="Bold" Margin="0,0,0,8" />
@@ -212,16 +212,18 @@
                     </Border>
                 </Grid>
 
-                <HorizontalStackLayout Spacing="10" Margin="0,10,0,0">
+                <HorizontalStackLayout Spacing="10">
                     <local:GlyphMaterialButton Text="Redo AI" Glyph="&#xf2f9;"
                         Command="{Binding Source={x:Reference ThisView}, Path=Email.RedoAiClassificationCommand}"
-                        Background="{StaticResource Primary}" 
+                        Background="{StaticResource Cta}" 
                         TextColor="White" 
                         WidthRequest="150" ToolTipProperties.Text="Redo the AI classification" />
                     <local:GlyphMaterialButton Text="Re-fetch" Glyph="&#xf0ed;"
                         Command="{Binding Source={x:Reference ThisView}, Path= Email.ReFetchEmailCommand}"
-                        Background="{StaticResource Tertiary}" 
-                        TextColor="White" 
+                        Background="Transparent" 
+                        BorderColor="{StaticResource Gray400}" 
+                        TextColor="{StaticResource Gray200}" 
+                        StrokeThickness="1" 
                         WidthRequest="150" ToolTipProperties.Text="Re-fetch the email from the server" />
                 </HorizontalStackLayout>
             </VerticalStackLayout>

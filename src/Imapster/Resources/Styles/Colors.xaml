@@ -11,6 +11,7 @@
     <Color x:Key="Secondary">#CCFBF1</Color>
     <Color x:Key="SecondaryDarkText">#0F766E</Color>
     <Color x:Key="Tertiary">#F97316</Color>
+    <Color x:Key="Cta">#217844</Color>
     <Color x:Key="Danger">#B91C1C</Color>
     <Color x:Key="Success">#15803D</Color>
 
@@ -32,6 +33,7 @@
     <Color x:Key="Gray950">#141414</Color>
 
     <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource Primary}"/>
+    <SolidColorBrush x:Key="CtaBrush" Color="{StaticResource Cta}"/>
     <SolidColorBrush x:Key="SecondaryBrush" Color="{StaticResource Secondary}"/>
     <SolidColorBrush x:Key="TertiaryBrush" Color="{StaticResource Tertiary}"/>
     <SolidColorBrush x:Key="WhiteBrush" Color="{StaticResource White}"/>

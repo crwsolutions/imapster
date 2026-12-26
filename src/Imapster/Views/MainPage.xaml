@@ -8,8 +8,7 @@
              Shell.FlyoutBehavior="Disabled">
 
     <Grid RowDefinitions="Auto, Auto, *, Auto"  RowSpacing="6"
-          ColumnDefinitions="*"
-          Padding="10">
+          ColumnDefinitions="*">
 
         <Label x:Name="MenuLabel" StyleClass="LabelStyle1" Text="RightClickMenu" IsVisible="False">
             <FlyoutBase.ContextFlyout>
@@ -25,22 +24,20 @@
 
 
         <!-- Toolbar with account management and actions -->
-        <HorizontalStackLayout Spacing="12">
-            <Button Text="+" FontFamily="FontAwesomeSolid" VerticalOptions="Center"
-                    ToolTipProperties.Text="Add account"
-                    Command="{Binding AddAccountCommand}" />
+        <HorizontalStackLayout Spacing="12" Margin="10,10,10,0">
+            <cv:GlyphOnlyButton Glyph="+" VerticalOptions="Center" Command="{Binding AddAccountCommand}" Background="Transparent" BorderColor="{StaticResource Gray400}" StrokeThickness="1" ToolTipProperties.Text="Add account" />
             <Picker WidthRequest="200" 
                     ItemsSource="{Binding Accounts}"
                     SelectedItem="{Binding SelectedAccount}"
                     ItemDisplayBinding="{Binding Name, x:DataType='vm:ImapAccountViewModel'}" HeightRequest="42" />
-            <Button Text="&#xf044;" FontFamily="FontAwesomeSolid" VerticalOptions="Center" Command="{Binding EditAccountCommand}" ToolTipProperties.Text="Edit account" />
-            <cv:GlyphMaterialButton Glyph="&#xf0c1;"  Text="Connect" VerticalOptions="Center" Command="{Binding ConnectCommand}" Background="{StaticResource Primary}" WidthRequest="150" ToolTipProperties.Text="Connect to the selected account"
+            <cv:GlyphOnlyButton Glyph="&#xf044;" VerticalOptions="Center" Command="{Binding EditAccountCommand}" Background="Transparent" BorderColor="{StaticResource Gray400}" StrokeThickness="1" ToolTipProperties.Text="Edit account" />
+            <cv:GlyphMaterialButton Glyph="&#xf0c1;"  Text="Connect" VerticalOptions="Center" Command="{Binding ConnectCommand}" Background="{StaticResource Cta}" WidthRequest="150" ToolTipProperties.Text="Connect to the selected account"
                                     IsVisible="{Binding IsConnected, Converter={StaticResource InvertedBoolConverter}}"/>
-            <cv:GlyphMaterialButton Glyph="&#xf127;"  Text="Disconnect" VerticalOptions="Center" Command="{Binding DisconnectCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="150" ToolTipProperties.Text="Disconnect from the selected account"
+            <cv:GlyphMaterialButton Glyph="&#xf127;"  Text="Disconnect" VerticalOptions="Center" Command="{Binding DisconnectCommand}" Background="{StaticResource Cta}" WidthRequest="150" ToolTipProperties.Text="Disconnect from the selected account"
                                     IsVisible="{Binding IsConnected}"/>
-            <cv:GlyphOnlyButton Glyph="&#xf01e;" VerticalOptions="Center" Command="{Binding RefreshCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="50" ToolTipProperties.Text="Refresh emails"/>
-            <cv:GlyphOnlyButton Glyph="&#xf544;" VerticalOptions="Center" Command="{Binding AiCommand}" Background="{StaticResource Primary}" WidthRequest="50" ToolTipProperties.Text="Run AI classification"/>
-            <cv:GlyphOnlyButton Glyph="&#xf013;" VerticalOptions="Center" Command="{Binding EditPromptCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="50" ToolTipProperties.Text="Edit AI prompt" />
+            <cv:GlyphOnlyButton Glyph="&#xf01e;" VerticalOptions="Center" Command="{Binding RefreshCommand}" Background="Transparent" BorderColor="{StaticResource Gray400}" StrokeThickness="1" WidthRequest="50" ToolTipProperties.Text="Refresh emails"/>
+            <cv:GlyphOnlyButton Glyph="&#xf544;" VerticalOptions="Center" Command="{Binding AiCommand}" Background="Transparent" BorderColor="{StaticResource Gray400}" TextColor="{StaticResource Primary}" StrokeThickness="1" WidthRequest="50" ToolTipProperties.Text="Run AI classification"/>
+            <cv:GlyphOnlyButton Glyph="&#xf013;" VerticalOptions="Center" Command="{Binding EditPromptCommand}" Background="Transparent" BorderColor="{StaticResource Gray400}" StrokeThickness="1" WidthRequest="50" ToolTipProperties.Text="Edit AI prompt" />
             <cv:GlyphOnlyButton Glyph="&#xf2ed;" VerticalOptions="Center" Command="{Binding TrashCommand}" Background="{StaticResource Danger}" WidthRequest="50" ToolTipProperties.Text="Move selected emails to trash"/>
             <cv:GlyphOnlyButton Glyph="&#xf56e;" VerticalOptions="Center" Command="{Binding MoveCommand}" Background="{StaticResource Success}" WidthRequest="50" ToolTipProperties.Text="Move selected emails to folder" />
         </HorizontalStackLayout>
@@ -70,8 +67,8 @@
         </Grid>
 
         <!-- Status bar -->
-        <Grid Grid.Row="3" ColumnSpacing="8" Margin="2,0,0,0" ColumnDefinitions="auto, auto, *, auto">
-            <ActivityIndicator IsRunning="{Binding IsBusy}" VerticalOptions="Center" WidthRequest="18" HeightRequest="18" />
+        <Grid Grid.Row="3" ColumnSpacing="8" Margin="10,4,10,10" ColumnDefinitions="auto, auto, *, auto">
+            <ActivityIndicator IsRunning="{Binding IsBusy}" VerticalOptions="Center" WidthRequest="18" HeightRequest="18" IsVisible="{Binding IsBusy}" />
             <StackLayout Orientation="Horizontal" Spacing="4" Grid.Column="1">
                 <Label Text="&#xf057;" FontFamily="FontAwesomeSolid" TextColor="Red" VerticalOptions="Center" IsVisible="{Binding IsConnected, Converter={StaticResource InvertedBoolConverter}}" />
                 <Label Text="Disconnected" TextColor="Red" IsVisible="{Binding IsConnected, Converter={StaticResource InvertedBoolConverter}}" />
