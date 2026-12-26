@@ -8,7 +8,7 @@
              x:Class="Imapster.ContentViews.EmailDetailsView"
              x:DataType="local:EmailDetailsView" Background="{StaticResource EmailDetailsBackground}"
              x:Name="ThisView" Padding="12,12,12,12">
-    <Grid RowDefinitions="*, auto">
+    <Grid RowDefinitions="*, auto" ColumnDefinitions="*">
         <!-- Empty state when no email is selected -->
         <Grid x:Name="EmptyStateGrid" RowDefinitions="*" VerticalOptions="Center" IsVisible="True">
             <Label Text="Select an email to view details" 
@@ -20,46 +20,57 @@
         </Grid>
 
         <!-- Email details content -->
-        <Grid RowDefinitions="auto,auto,*,auto" x:Name="DetailsScrollView" IsVisible="False" RowSpacing="8">
+        <Grid RowDefinitions="auto,auto,*,auto" ColumnDefinitions="*" x:Name="DetailsScrollView" IsVisible="False" RowSpacing="8">
 
             <!-- Header: subject, sender block (list-view style), chevron and copy on the right -->
-            <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" RowSpacing="4">
-                <!-- Title spans the full width, at the very left -->
-                <Label Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="{Binding Source={x:Reference ThisView}, Path=Email.Subject}"
-                       HorizontalOptions="Start" FontAttributes="Bold" FontSize="18" MaxLines="2" LineBreakMode="TailTruncation" />
+            <Grid RowDefinitions="auto, auto" ColumnDefinitions="*">
 
-                <Border Grid.Row="1" Grid.RowSpan="2" WidthRequest="38" HeightRequest="38" StrokeThickness="0"
-                        StrokeShape="RoundRectangle 19" VerticalOptions="Center"
-                        Background="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay, Converter={StaticResource AvatarBrushConverter}}">
-                    <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay, Converter={StaticResource AvatarInitialConverter}}"
-                           TextColor="White" FontAttributes="Bold" FontSize="15"
-                           HorizontalOptions="Center" VerticalOptions="Center" />
-                </Border>
+                <Grid ColumnDefinitions="*, auto, auto">
+                    <!-- Title spans the full width, at the very left -->
+                    <Label Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Text="{Binding Source={x:Reference ThisView}, Path=Email.Subject}"
+                           HorizontalOptions="Start" FontAttributes="Bold" FontSize="18" MaxLines="2" LineBreakMode="TailTruncation" />
 
-                <HorizontalStackLayout Grid.Row="0" Grid.Column="2" Spacing="6" VerticalOptions="Center" HorizontalOptions="End">
-                    <local:GlyphOnlyButton x:Name="ChevronButton" Glyph="&#xf078;" WidthRequest="34" HeightRequest="34"
+                    <!-- chevron + copy -->
+                    <local:GlyphOnlyButton x:Name="ChevronButton" Glyph="&#xf078;" WidthRequest="34" HeightRequest="34" Grid.Column="1"
                             Clicked="ChevronClicked" b:CursorBehavior.Cursor="Hand"
                             ToolTipProperties.Text="Show or hide sender details" />
-                    <local:GlyphOnlyButton Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent"
+                    <local:GlyphOnlyButton Glyph="&#xf0c5;" TextColor="{StaticResource Secondary}" ButtonColor="Transparent" Grid.Column="2"
                             Command="{Binding Source={x:Reference ThisView}, Path=Email.CopyRawBodyCommand}"
                             b:CursorBehavior.Cursor="Hand" WidthRequest="34" HeightRequest="34"
                             ToolTipProperties.Text="Copy raw body to clipboard" />
-                </HorizontalStackLayout>
+                </Grid>
 
-                <Label Grid.Row="1" Grid.Column="1"
-                       Text="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay}"
-                       FontAttributes="Bold" VerticalOptions="Center" LineBreakMode="TailTruncation" />
+                <!-- From / To -->
+                <Grid ColumnDefinitions="*, auto" Grid.Row="1">
+                    <HorizontalStackLayout Spacing="8">
+                        <!-- initials -->
+                        <Border WidthRequest="38" HeightRequest="38" StrokeThickness="0" VerticalOptions="Start"
+                                StrokeShape="RoundRectangle 19" 
+                                Background="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay, Converter={StaticResource AvatarBrushConverter}}">
+                            <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay, Converter={StaticResource AvatarInitialConverter}}"
+                                   TextColor="White" FontAttributes="Bold" FontSize="15"
+                                   HorizontalOptions="Center" VerticalOptions="Center" />
+                        </Border>
 
-                <Label Grid.Row="2" Grid.Column="1"
-                       Text="{Binding Source={x:Reference ThisView}, Path=Email.To, StringFormat='To: {0}'}"
-                       FontSize="12" TextColor="{StaticResource Gray400}" LineBreakMode="TailTruncation" />
+                        <VerticalStackLayout Spacing="6">
+                            <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.FromDisplay}"
+                                   FontAttributes="Bold" LineBreakMode="TailTruncation" />
 
-                <HorizontalStackLayout Grid.Row="2" Grid.Column="2" Spacing="10" VerticalOptions="End" HorizontalOptions="End">
-                    <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.Date, StringFormat='{0:d MMM yyyy}'}"
-                           FontSize="13" VerticalTextAlignment="Center" />
-                    <local:ToggleSwitchView LeftText="HTML" RightText="RAW" Margin="0,0,0,4"
-                                            Toggled="ToggleSwitchView_Toggled" />
-                </HorizontalStackLayout>
+                            <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.To, StringFormat='To: {0}'}"
+                                   FontSize="12" TextColor="{StaticResource Gray400}" LineBreakMode="TailTruncation" />
+                        </VerticalStackLayout>
+                    </HorizontalStackLayout>
+
+                    <!-- date / html | raw switcher -->
+                    <VerticalStackLayout Grid.Column="1">
+                        <Label Text="{Binding Source={x:Reference ThisView}, Path=Email.Date, StringFormat='{0:d MMM yyyy}'}"
+                               FontSize="13" TextColor="{StaticResource Gray400}" HorizontalOptions="End" Margin="0,0,8,12" />
+                        <local:ToggleSwitchView LeftText="HTML" RightText="RAW" Margin="0,0,0,4" Grid.Row="1"
+                                                Toggled="ToggleSwitchView_Toggled" />
+                    </VerticalStackLayout>
+                    
+                </Grid>
+
             </Grid>
 
             <!-- Expandable address + auth block: revealed by the chevron -->
