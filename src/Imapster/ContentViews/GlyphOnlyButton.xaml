@@ -11,7 +11,10 @@
         StrokeThickness="2"
         Stroke="{Binding BorderColor, Source={x:Reference Name=ThisContentView}}"
         BackgroundColor="{Binding ButtonColor, Source={x:Reference Name=ThisContentView}}">
-    <cv:ImapsterMaterialButton RippleColor="{Binding RippleColor, Source={x:Reference Name=ThisContentView}}"
+    <!-- Dim the whole button when disabled: without a background fill the glyph alone
+         looks identical to an enabled button, so users think it is broken. -->
+    <cv:ImapsterMaterialButton Opacity="{Binding IsEnabled, Source={x:Reference Name=ThisContentView}, Converter={StaticResource BoolToOpacityConverter}}"
+                               RippleColor="{Binding RippleColor, Source={x:Reference Name=ThisContentView}}"
                                Command="{Binding Command, Source={x:Reference Name=ThisContentView}}"
                                CommandParameter="{Binding CommandParameter, Source={x:Reference Name=ThisContentView}}"
                                Clicked="MaterialButton_Clicked" >

@@ -11,6 +11,7 @@
     <converters:BoolToBoldConverter x:Key="BoolToBoldConverter" />
     <converters:IntToThicknessConverter x:Key="IntToThicknessConverter" />
     <converters:BoolToSelectionColorConverter x:Key="BoolToSelectionColorConverter" />
+    <converters:BoolToOpacityConverter x:Key="BoolToOpacityConverter" />
     <converters:AvatarInitialConverter x:Key="AvatarInitialConverter" />
     <converters:AvatarBrushConverter x:Key="AvatarBrushConverter" />
 </ResourceDictionary>
