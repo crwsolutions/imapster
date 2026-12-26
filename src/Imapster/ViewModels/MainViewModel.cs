@@ -50,6 +50,10 @@ public partial class MainViewModel : BaseViewModel
     [NotifyPropertyChangedFor(nameof(AttachmentsChipText))]
     public partial EmailAttachmentFilter FilterAttachments { get; set; } = EmailAttachmentFilter.Any;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DeleteChipText))]
+    public partial EmailDeleteFilter FilterDelete { get; set; } = EmailDeleteFilter.Any;
+
     // Sort state backing the sort popup
     [ObservableProperty]
     public partial EmailSortField SortField { get; set; } = EmailSortField.Date;
@@ -72,11 +76,18 @@ public partial class MainViewModel : BaseViewModel
         EmailAttachmentFilter.WithoutAttachments => "Attachments: Without",
         _ => "Attachments: Any",
     };
+    public string DeleteChipText => FilterDelete switch
+    {
+        EmailDeleteFilter.SaveToDelete => "Delete: Save to delete",
+        EmailDeleteFilter.DoNotDelete => "Delete: Do not delete",
+        _ => "Delete: Any",
+    };
 
     partial void OnFilterCategoryChanged(string? value) => ApplyFilters();
     partial void OnFilterFromChanged(string? value) => ApplyFilters();
     partial void OnFilterDateChanged(EmailDateFilter value) => ApplyFilters();
     partial void OnFilterAttachmentsChanged(EmailAttachmentFilter value) => ApplyFilters();
+    partial void OnFilterDeleteChanged(EmailDeleteFilter value) => ApplyFilters();
     partial void OnSortFieldChanged(EmailSortField value) => ApplyFilters();
     partial void OnSortDescendingChanged(bool value) => ApplyFilters();
 
@@ -222,6 +233,13 @@ public partial class MainViewModel : BaseViewModel
             _ => query,
         };
 
+        query = FilterDelete switch
+        {
+            EmailDeleteFilter.SaveToDelete => query.Where(e => e.AiDelete),
+            EmailDeleteFilter.DoNotDelete => query.Where(e => !e.AiDelete),
+            _ => query,
+        };
+
         IComparer<EmailViewModel> comparer = SortField switch
         {
             EmailSortField.From => Comparer<EmailViewModel>.Create((a, b) =>
@@ -256,7 +274,7 @@ public partial class MainViewModel : BaseViewModel
             .OrderBy(c => c)
             .ToList();
 
-        var current = new EmailFilterResult(FilterCategory, FilterFrom, FilterDate, FilterAttachments);
+        var current = new EmailFilterResult(FilterCategory, FilterFrom, FilterDate, FilterAttachments, FilterDelete);
         var result = await _popupService.ShowPopupAsync<EmailFilterPopupViewModel>(
             Shell.Current,
             options: null,
@@ -272,6 +290,7 @@ public partial class MainViewModel : BaseViewModel
             FilterFrom = filter.From;
             FilterDate = filter.Date;
             FilterAttachments = filter.Attachments;
+            FilterDelete = filter.Delete;
             SaveListOptions();
         }
     }
@@ -307,7 +326,7 @@ public partial class MainViewModel : BaseViewModel
 
         var state = new PersistedListOptions(
             new EmailSortResult(SortField, SortDescending),
-            new EmailFilterResult(FilterCategory, FilterFrom, FilterDate, FilterAttachments));
+            new EmailFilterResult(FilterCategory, FilterFrom, FilterDate, FilterAttachments, FilterDelete));
         Preferences.Set(ListOptionsKey(SelectedAccount.Id), JsonSerializer.Serialize(state));
     }
 
@@ -333,6 +352,7 @@ public partial class MainViewModel : BaseViewModel
             FilterFrom = state.Filter.From;
             FilterDate = state.Filter.Date;
             FilterAttachments = state.Filter.Attachments;
+            FilterDelete = state.Filter.Delete;
         }
         catch (JsonException)
         {

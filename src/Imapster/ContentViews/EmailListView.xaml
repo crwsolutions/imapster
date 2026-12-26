@@ -41,6 +41,8 @@
                     Command="{Binding ShowFilterPopupCommand}" />
             <Button Text="{Binding AttachmentsChipText}" Style="{StaticResource ChipButton}"
                     Command="{Binding ShowFilterPopupCommand}" />
+            <Button Text="{Binding DeleteChipText}" Style="{StaticResource ChipButton}"
+                    Command="{Binding ShowFilterPopupCommand}" />
         </HorizontalStackLayout>
 
         <!-- Email cards -->

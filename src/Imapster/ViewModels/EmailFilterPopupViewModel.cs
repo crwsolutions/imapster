@@ -6,6 +6,7 @@ public partial class EmailFilterPopupViewModel : ObservableObject, IQueryAttribu
 {
     public string[] DateOptions { get; } = ["Any time", "Today", "This week", "This month"];
     public string[] AttachmentOptions { get; } = ["Any", "With attachments", "Without attachments"];
+    public string[] DeleteOptions { get; } = ["Any", "Save to delete", "Do not delete"];
 
     [ObservableProperty]
     public partial List<string> CategoryOptions { get; set; } = [];
@@ -22,6 +23,9 @@ public partial class EmailFilterPopupViewModel : ObservableObject, IQueryAttribu
     [ObservableProperty]
     public partial string SelectedAttachmentText { get; set; } = "Any";
 
+    [ObservableProperty]
+    public partial string SelectedDeleteText { get; set; } = "Any";
+
     public void ApplyQueryAttributes(IDictionary<string, object> query)
     {
         if (query.TryGetValue("categories", out var categoriesObj) && categoriesObj is IEnumerable<string> categories)
@@ -35,6 +39,7 @@ public partial class EmailFilterPopupViewModel : ObservableObject, IQueryAttribu
             FromText = current.From;
             SelectedDateText = DateOptions[(int)current.Date];
             SelectedAttachmentText = AttachmentOptions[(int)current.Attachments];
+            SelectedDeleteText = DeleteOptions[(int)current.Delete];
         }
     }
 
@@ -42,7 +47,8 @@ public partial class EmailFilterPopupViewModel : ObservableObject, IQueryAttribu
         string.IsNullOrWhiteSpace(SelectedCategory) || SelectedCategory == "All" ? null : SelectedCategory,
         string.IsNullOrWhiteSpace(FromText) ? null : FromText.Trim(),
         Array.IndexOf(DateOptions, SelectedDateText) is var dateIndex && dateIndex >= 0 ? (EmailDateFilter)dateIndex : EmailDateFilter.AnyTime,
-        Array.IndexOf(AttachmentOptions, SelectedAttachmentText) is var attachmentIndex && attachmentIndex >= 0 ? (EmailAttachmentFilter)attachmentIndex : EmailAttachmentFilter.Any);
+        Array.IndexOf(AttachmentOptions, SelectedAttachmentText) is var attachmentIndex && attachmentIndex >= 0 ? (EmailAttachmentFilter)attachmentIndex : EmailAttachmentFilter.Any,
+        Array.IndexOf(DeleteOptions, SelectedDeleteText) is var deleteIndex && deleteIndex >= 0 ? (EmailDeleteFilter)deleteIndex : EmailDeleteFilter.Any);
 
     [RelayCommand]
     private void Reset()
@@ -51,5 +57,6 @@ public partial class EmailFilterPopupViewModel : ObservableObject, IQueryAttribu
         FromText = null;
         SelectedDateText = DateOptions[0];
         SelectedAttachmentText = AttachmentOptions[0];
+        SelectedDeleteText = DeleteOptions[0];
     }
 }

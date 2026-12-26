@@ -17,6 +17,14 @@ public enum EmailAttachmentFilter
     WithoutAttachments,
 }
 
+/// <summary>AI delete suggestion options of the email list filter.</summary>
+public enum EmailDeleteFilter
+{
+    Any,
+    SaveToDelete,
+    DoNotDelete,
+}
+
 /// <summary>Fields the email list can be sorted by.</summary>
 public enum EmailSortField
 {
@@ -32,7 +40,8 @@ public enum EmailSortField
 /// <param name="From">Sender search text, or null for anyone.</param>
 /// <param name="Date">Date-range filter.</param>
 /// <param name="Attachments">Attachment filter.</param>
-public sealed record EmailFilterResult(string? Category, string? From, EmailDateFilter Date, EmailAttachmentFilter Attachments);
+/// <param name="Delete">AI delete suggestion filter.</param>
+public sealed record EmailFilterResult(string? Category, string? From, EmailDateFilter Date, EmailAttachmentFilter Attachments, EmailDeleteFilter Delete);
 
 /// <summary>Result of the email list sort popup.</summary>
 /// <param name="Field">Field to sort by.</param>

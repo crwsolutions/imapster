@@ -37,6 +37,12 @@
                         SelectedItem="{Binding SelectedAttachmentText}" />
             </VerticalStackLayout>
 
+            <VerticalStackLayout Spacing="4">
+                <Label Text="Save to delete" FontSize="12" />
+                <Picker ItemsSource="{Binding DeleteOptions}"
+                        SelectedItem="{Binding SelectedDeleteText}" />
+            </VerticalStackLayout>
+
             <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="0,8,0,0">
                 <Button Grid.Column="0" Text="Reset" WidthRequest="100"
                         Style="{StaticResource NeutralButton}"
