@@ -33,10 +33,12 @@
                     SelectedItem="{Binding SelectedAccount}"
                     ItemDisplayBinding="{Binding Name, x:DataType='vm:ImapAccountViewModel'}" HeightRequest="42" />
             <Button Text="&#xf044;" FontFamily="FontAwesomeSolid" VerticalOptions="Center" Command="{Binding EditAccountCommand}" />
-            <cv:GlyphMaterialButton Glyph="&#xf0c1;"  Text="Connect" VerticalOptions="Center" Command="{Binding ConnectCommand}" Background="{StaticResource Primary}" WidthRequest="150"/>
-            <cv:GlyphMaterialButton Glyph="&#xf127;"  Text="Disconnect" VerticalOptions="Center" Command="{Binding DisconnectCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="150"/>
-            <cv:GlyphMaterialButton Glyph="&#xf01e;" Text="Refresh"  VerticalOptions="Center" Command="{Binding RefreshCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="150"/>
-            <cv:GlyphMaterialButton Glyph="&#xf544;" Text="Classify" FontFamily="FontAwesomeSolid" VerticalOptions="Center" Command="{Binding AiCommand}" Background="{StaticResource Primary}" WidthRequest="150"/>
+            <cv:GlyphMaterialButton Glyph="&#xf0c1;"  Text="Connect" VerticalOptions="Center" Command="{Binding ConnectCommand}" Background="{StaticResource Primary}" WidthRequest="150"
+                                    IsVisible="{Binding IsConnected, Converter={StaticResource InvertedBoolConverter}}"/>
+            <cv:GlyphMaterialButton Glyph="&#xf127;"  Text="Disconnect" VerticalOptions="Center" Command="{Binding DisconnectCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="150"
+                                    IsVisible="{Binding IsConnected}"/>
+            <cv:GlyphOnlyButton Glyph="&#xf01e;" VerticalOptions="Center" Command="{Binding RefreshCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="50"/>
+            <cv:GlyphOnlyButton Glyph="&#xf544;" VerticalOptions="Center" Command="{Binding AiCommand}" Background="{StaticResource Primary}" WidthRequest="50"/>
             <cv:GlyphOnlyButton Glyph="&#xf013;" VerticalOptions="Center" Command="{Binding EditPromptCommand}" Background="{StaticResource PrimaryDark}" WidthRequest="50" />
             <cv:GlyphOnlyButton Glyph="&#xf2ed;" VerticalOptions="Center" Command="{Binding TrashCommand}" Background="{StaticResource Danger}" WidthRequest="50"/>
             <cv:GlyphOnlyButton Glyph="&#xf56e;" VerticalOptions="Center" Command="{Binding MoveCommand}" Background="{StaticResource Success}" WidthRequest="50" />
