@@ -260,7 +260,44 @@ public partial class MainViewModel : BaseViewModel
             sorted.Reverse();
         }
 
-        FilteredEmails = new ObservableCollection<EmailViewModel>(sorted);
+        // Reconcile FilteredEmails in place instead of replacing the instance: the
+        // CollectionView only keeps its scroll offset (ItemsUpdatingScrollMode)
+        // while the bound collection instance stays the same, so replacing it would
+        // make the list jump to the top on every delete/move/filter change.
+        var current = FilteredEmails;
+        var targetIndex = new Dictionary<EmailViewModel, int>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            targetIndex[sorted[i]] = i;
+        }
+
+        // Remove items that are no longer in the filtered list (back to front, so
+        // indices of the remaining items stay valid).
+        for (var i = current.Count - 1; i >= 0; i--)
+        {
+            if (!targetIndex.ContainsKey(current[i]))
+            {
+                current.RemoveAt(i);
+            }
+        }
+
+        // Insert new items and move reordered ones into place. After the removals
+        // above, current holds a subset of sorted in relative order, so walking
+        // forward and aligning index by index converges.
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var email = sorted[i];
+            var index = current.IndexOf(email);
+            if (index == -1)
+            {
+                current.Insert(i, email);
+            }
+            else if (index != i)
+            {
+                current.Move(index, i);
+            }
+        }
+
         RowCount = FilteredEmails.Count;
     }
 
