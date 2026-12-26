@@ -48,16 +48,13 @@ public partial class HtmlViewer : SKCanvasView
     public Func<string, byte[]?>? ImageProvider
     {
         get => _layoutEngine.ImageProvider;
-        set
-        {
-            if (ReferenceEquals(_layoutEngine.ImageProvider, value))
-                return;
-
-            // A new provider belongs to a new email: drop the per-viewer bitmap cache so a
-            // cid:signature from the previous email can never leak into the next one.
-            _layoutEngine.ImageProvider = value;
-            ClearBitmapCache();
-        }
+        set => _layoutEngine.ImageProvider = value;
+        // No cache clear here: the host assigns the provider on every email change, but the
+        // new email's HTML may already be parsed and laid out (the binding fires before the
+        // view's property-changed callback). Disposing the cache here would free bitmaps the
+        // live layout tree still references, and the next paint draws a disposed SKBitmap
+        // (access violation). The cache is keyed by content hash, so entries cannot leak
+        // between emails anyway; OnHtmlChanged clears it when the tree is replaced.
     }
 
     // Per-viewer bitmap cache: the decoded SKBitmap of each image, keyed by source, so a
@@ -89,8 +86,8 @@ public partial class HtmlViewer : SKCanvasView
         {
             TraceLine($"Html set ({html.Length:N0} chars), reusing parse: {view._parsedHtml == html}");
             view._renderContext.HtmlContent = html;
-            // New HTML belongs to a new (or changed) email: drop the per-viewer bitmap cache
-            // so a cid:signature from the previous email cannot leak into the next one.
+            // The layout tree is about to be replaced: drop the per-viewer bitmap cache,
+            // the old tree's bitmaps are no longer referenced.
             view.ClearBitmapCache();
             view.ParseAndLayout();
         }

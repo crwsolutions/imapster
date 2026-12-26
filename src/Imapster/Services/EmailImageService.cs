@@ -156,8 +156,10 @@ public class EmailImageService : IEmailImageService
             var contentId = mimePart.ContentId;
             if (!string.IsNullOrWhiteSpace(contentId))
             {
-                var mediaType = mimePart.ContentType?.MediaType ?? string.Empty;
-                if (mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                // MimeType is the full "type/subtype" (e.g. "image/jpeg"); MediaType alone is
+                // only "image", so a StartsWith("image/") check on it would never match.
+                var mimeType = mimePart.ContentType?.MimeType ?? string.Empty;
+                if (mimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
                 {
                     var key = contentId.Trim().Trim('<', '>').Trim().ToLowerInvariant();
                     if (!string.IsNullOrEmpty(key) && mimePart.Content is not null)

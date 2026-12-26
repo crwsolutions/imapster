@@ -75,9 +75,13 @@ public partial class EmailDetailsView : ContentView
         // Cancel any in-flight load from the previous selection
         email.CancelImageLoad();
 
-        // Set a fresh closure over the current email's provider, so a cid:signature from
-        // the previous email can never leak into this one.
-        BodyViewer.ImageProvider = email.InlineImageProvider;
+        // Delegate through to the email's current provider: the load replaces
+        // InlineImageProvider with a fresh closure over the fetched images, and a stable
+        // wrapper here means the viewer's provider (and its bitmap cache) is not reset
+        // mid-render — assigning a new delegate would dispose bitmaps the live layout
+        // tree still references (DrawBitmap on a disposed bitmap = access violation).
+        var current = email;
+        BodyViewer.ImageProvider = id => current.InlineImageProvider(id);
 
         // Subscribe to ImagesLoaded to refresh the viewer when images arrive
         _unsubscribeImagesLoaded = () => email.ImagesLoaded -= OnImagesLoaded;
@@ -89,6 +93,10 @@ public partial class EmailDetailsView : ContentView
 
     private void OnImagesLoaded()
     {
+        // No re-wiring here: the viewer's provider delegates through to the email's
+        // current InlineImageProvider (see WireImageProvider), so it already returns
+        // the freshly loaded images. Re-assigning would clear the bitmap cache while
+        // the live layout tree still references it (disposed bitmaps = crash).
         BodyViewer.RefreshImages();
     }
 
