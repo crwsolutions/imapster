@@ -212,7 +212,7 @@ public sealed class EmailAiService
                 Bijlagen: {attachmentsInfo}
 
                 Inhoud:
-                {HtmlMarkdownConverter.ToMarkdown(email.Body)}
+                {HtmlTextExtractor.ToPlainText(email.Body)}
                 """;
     }
 
